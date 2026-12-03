@@ -23,13 +23,16 @@
 .operation-feedback-charge .operation-feedback-actions { margin-top: 6px; }
 .operation-feedback-charge-button { min-width: 138px; }
 /* Cobro directo: formas de pago en una fila, arriba de PAGAR DESPUÉS / FACTURAR / IMPRIMIR */
-.operation-feedback-pay { display: grid; gap: 10px; margin-top: 22px; }
+.operation-feedback-pay { display: grid; gap: 10px; margin: 22px 0 0; padding: 12px 14px 14px; border: 1.5px solid #d8e2dd; border-radius: 12px; min-width: 0; }
+.operation-feedback-pay > legend { padding: 0 8px; margin: 0 auto; color: #1f3a30; font-size: 12px; font-weight: 800; letter-spacing: .06em; }
 .operation-feedback-pay > span { color: #52665e; font-size: 13px; font-weight: 600; }
 .operation-feedback-pay-buttons { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; }
 .operation-feedback-pay-buttons button { flex: 1 1 0; min-width: 96px; }
 .operation-feedback-pay-buttons :focus-visible { outline: 3px solid #efb49e; outline-offset: 3px; }
 .operation-feedback-pay-buttons button:disabled { opacity: .5; cursor: not-allowed; }
 .operation-feedback-pay + .operation-feedback-actions { margin-top: 16px; }
+.operation-feedback-actions .operation-feedback-charge-error { flex-basis: 100%; }
+.operation-feedback-actions a[aria-disabled="true"] { opacity: .5; pointer-events: none; }
 .operation-feedback-actions button:disabled { opacity: .5; cursor: not-allowed; }
 .operation-feedback-dialog { width: min(100%, 470px); }
 .operation-feedback-accept, .operation-feedback-print, .operation-feedback-charge-button { min-width: 120px; }

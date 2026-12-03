@@ -332,3 +332,18 @@
 
 /* Mesa por número (reemplaza al select de mesas) */
 .order-header .order-fields .table-number-input { max-width: 150px; }
+
+/* Descuento, motivo y observación debajo de los productos (fila fija; los productos hacen scroll arriba) */
+.order-picker .product-picker { flex: 1 1 auto; }
+.order-extras { flex: none; display: flex; gap: 10px; align-items: end; padding-top: 8px; border-top: 1px solid #dfe7e3; }
+.order-extras label { display: grid; gap: 4px; min-width: 0; font-size: 12px; }
+.order-extras .order-discount { flex: 0 0 140px; }
+.order-extras .order-discount-reason { flex: 1 1 0; }
+.order-extras .order-observation { flex: 2 1 0; margin: 0; }
+.order-extras input, .order-extras textarea { width: 100%; }
+.order-extras .order-observation textarea { min-height: 38px; max-height: 80px; resize: vertical; }
+@media (max-width: 600px) { .order-extras { flex-wrap: wrap; } .order-extras .order-observation { flex-basis: 100%; } }
+
+/* Anular en la tabla de pedidos: rojizo */
+.order-list-actions .order-action-icon.order-action-cancel{color:#c0392b;border-color:#f1c4bd}
+.order-list-actions .order-action-icon.order-action-cancel:hover:not(:disabled){background:#fff1ee;border-color:#e8a194}

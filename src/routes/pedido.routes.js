@@ -16,7 +16,8 @@ const route=fn=>async(req,res,next)=>{try{res.json(await fn(req));}catch(e){if(e
 router.get('/catalogo',route(async req=>{
   const category=req.query.categoria ? id(req.query.categoria, 0):null;
   const unit=req.query.unidad ? id(req.query.unidad):null;
-  const page=integer(req.query.page||1,'Página',1); const size=[25,50,100].includes(Number(req.query.pageSize))?Number(req.query.pageSize):25;
+  // 1000: la pantalla de pedidos muestra todos los productos sin paginar.
+  const page=integer(req.query.page||1,'Página',1); const size=[25,50,100,1000].includes(Number(req.query.pageSize))?Number(req.query.pageSize):25;
   const where='p.activo AND p.es_vender AND ($1::integer IS NULL OR p.fk_idcategoria_menu=$1) AND ($2::integer IS NULL OR p.fk_idunidad_menu=$2) AND p.nombre ILIKE $3';
   const params=[category,unit,`%${String(req.query.search||'').trim()}%`];
   const [categories,allProducts,units,products,count]=await Promise.all([
@@ -45,8 +46,10 @@ router.post('/clientes/por-nombre',route(async req=>{
   const name=String(req.body?.nombre??'').trim().replace(/\s+/g,' ').toUpperCase();
   if(!name)fail('El nombre es obligatorio');
   if(name.length>120)fail('El nombre no puede superar 120 caracteres');
-  const found=(await pool.query("SELECT idcliente FROM cliente WHERE activo AND NOT es_ocacional AND upper(regexp_replace(btrim(nombre_completo),'\\s+',' ','g'))=$1 ORDER BY idcliente DESC LIMIT 1",[name])).rows[0];
+  const found=(await pool.query("SELECT idcliente FROM cliente WHERE activo AND NOT es_ocacional AND upper(regexp_replace(btrim(nombre_completo),'\\s+',' ','g'))=$1 ORDER BY (COALESCE(btrim(direccion),'')<>'')::int+(COALESCE(btrim(telefono),'')<>'')::int, idcliente DESC LIMIT 1",[name])).rows[0];
   if(found)return {item:(await pool.query(quickClientSelect,[found.idcliente])).rows[0],reutilizado:true};
+  // crear:false solo busca: sin coincidencia exacta devuelve item null.
+  if(req.body?.crear===false)return {item:null,reutilizado:false};
   const created=(await pool.query('INSERT INTO cliente(nombre_completo,razon_social,creado_por) VALUES($1,$1,$2) RETURNING idcliente',[name,req.user.login])).rows[0];
   return {item:(await pool.query(quickClientSelect,[created.idcliente])).rows[0],reutilizado:false};
 }));
@@ -137,6 +140,7 @@ router.get('/',route(async req=>{
   const from='FROM pedido p LEFT JOIN cliente c ON c.idcliente=p.fk_idcliente LEFT JOIN mesa m ON m.idmesa=p.fk_idmesa LEFT JOIN entregador_delivery e ON e.identregador_delivery=p.fk_identregador_delivery LEFT JOIN usuario u ON u.login=p.creado_por';
   const total=(await pool.query(`SELECT count(*)::int AS total ${from} WHERE ${where}`,values)).rows[0].total;
   return {items:(await pool.query(`SELECT p.*,c.nombre_completo,m.numero,e.nombre_completo AS entregador_nombre,COALESCE(u.nombre,p.creado_por) AS creado_por_nombre,
+    (SELECT cu.total-cobrado_neto_cuenta(cu.idcuenta) FROM cuenta cu WHERE cu.idcuenta=p.fk_idcuenta) AS saldo_cuenta,
     (SELECT string_agg(DISTINCT f.nombre, ' + ') FROM pago pg JOIN forma_pago f ON f.idforma_pago=pg.fk_idforma_pago
       WHERE pg.estado='aprobado' AND (pg.fk_idpedido=p.idpedido OR (pg.fk_idpedido IS NULL AND pg.fk_idcuenta=p.fk_idcuenta))) AS formas_pago ${from} WHERE ${where} ORDER BY p.idpedido DESC LIMIT $6 OFFSET $7`,[...values,size,(page-1)*size])).rows,total,totalPages:Math.max(1,Math.ceil(total/size)),soloPropios};
 }));

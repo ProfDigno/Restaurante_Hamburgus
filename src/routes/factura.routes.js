@@ -53,10 +53,32 @@ router.get('/ruc/:ruc', route(async req => {
   if (!parts) fail('RUC inválido: usá el formato 1234567-8');
   const dv = digitoVerificador(parts.base);
   if (parts.dv !== null && parts.dv !== dv) return { encontrado: false, dv_correcto: false, dv_esperado: dv, mensaje: `El dígito verificador no coincide (debería ser ${dv})` };
-  // Con factura pre-impresa no se consulta a SIFEN: alcanza con el dígito verificador.
-  if (await modoFacturacion() === 'preimpresa') return { local: true, dv_correcto: true, ruc_completo: `${parts.base}-${dv}`, mensaje: `Dígito verificador correcto: ${parts.base}-${dv}` };
-  return { dv_correcto: true, ruc_completo: `${parts.base}-${dv}`, ...await sisfe.consultarRuc(parts.base) };
+  const rucCompleto = `${parts.base}-${dv}`;
+  // Con factura pre-impresa no se consulta a SIFEN: alcanza con el dígito verificador, y el nombre se
+  // busca en la consulta pública de RUC o, si no responde, en los clientes ya cargados.
+  if (await modoFacturacion() === 'preimpresa') {
+    const nombre = await razonSocialPublica(parts.base) || await razonSocialLocal(rucCompleto, parts.base);
+    return { local: true, dv_correcto: true, ruc_completo: rucCompleto, ...nombre,
+      mensaje: nombre ? `RUC ${rucCompleto}: ${nombre.razon_social}${nombre.estado ? ` · ${nombre.estado}` : ''}` : `Dígito verificador correcto: ${rucCompleto}. No se encontró la razón social; cargala a mano` };
+  }
+  return { dv_correcto: true, ruc_completo: rucCompleto, ...await sisfe.consultarRuc(parts.base) };
 }));
+
+// Consulta pública (la misma que usa el formulario de clientes). Si falla o tarda, devuelve null.
+async function razonSocialPublica(base) {
+  try {
+    const response = await fetch(`https://turuc.com.py/api/contribuyente/${encodeURIComponent(base)}`, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(7000) });
+    const data = response.ok ? (await response.json().catch(() => ({}))).data : null;
+    const razon = String(data?.razonSocial || '').trim();
+    return razon ? { razon_social: razon, estado: data.estado || null } : null;
+  } catch { return null; }
+}
+
+async function razonSocialLocal(rucCompleto, base) {
+  const row = (await pool.query(`SELECT COALESCE(NULLIF(btrim(razon_social), ''), nombre_completo) AS razon_social FROM cliente
+    WHERE activo AND split_part(btrim(ruc), '-', 1) = $2 ORDER BY (btrim(ruc) = $1) DESC, idcliente DESC LIMIT 1`, [rucCompleto, base])).rows[0];
+  return row?.razon_social ? { razon_social: row.razon_social.trim(), estado: null } : null;
+}
 
 router.get('/desde-pedido/:pedidoId', route(async req => {
   const pedidoId = id(req.params.pedidoId);

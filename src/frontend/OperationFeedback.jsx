@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { formatMoney } from './formatters.js';
 import { defaultFormId } from './FormaPagoBotones.jsx';
 import TicketLink from './TicketLink.jsx';
-import { urlConTerminal } from './terminal.js';
+import { imprimirEnAgente, nombreDocumento, pedidoDelTicket, puedeImprimirDirecto, terminalActual, urlConTerminal } from './terminal.js';
 import './operation-feedback.css';
 
 const FeedbackContext = createContext(null);
@@ -36,7 +36,7 @@ export function OperationFeedbackProvider({ children }) {
   useEffect(() => {
     // Con botones de acción (cobro, facturar, imprimir) no se cierra solo: un clic tardío
     // caería sobre la pantalla de atrás (por ejemplo, agregando un producto al pedido nuevo).
-    if (!feedback || feedback.phase === 'loading' || feedback.hold || feedback.advance || feedback.invoice || feedback.printUrl) return;
+    if (!feedback || feedback.phase === 'loading' || feedback.hold || feedback.advance || feedback.invoice || feedback.printUrl || feedback.pedidoPrint || feedback.comandaPrint) return;
     const timer = window.setTimeout(() => {
       setFeedback((current) => current?.id === feedback.id && current.phase !== 'loading' && !current.hold ? null : current);
     }, feedback.timeoutMs ?? 2000);
@@ -183,7 +183,7 @@ function OperationFeedbackDialog({ feedback, onDismiss, onHold, onReplace }) {
     try {
       await advance.onPay({ fk_idforma_pago: formId, importe: String(total) });
       const formName = forms.find(f => String(f.idforma_pago) === formId)?.nombre || '';
-      onReplace(`Pedido #${advance.pedidoId} cobrado: ${formatMoney(total)}${formName ? ` en ${formName}` : ''}.`, { printUrl: feedback.printUrl, invoice: feedback.invoice, timeoutMs: 5000 });
+      onReplace(`Pedido #${advance.pedidoId} cobrado: ${formatMoney(total)}${formName ? ` en ${formName}` : ''}.`, printStep());
     } catch (cause) {
       setError(cause.message);
     } finally {
@@ -195,8 +195,56 @@ function OperationFeedbackDialog({ feedback, onDismiss, onHold, onReplace }) {
   // PAGAR DESPUÉS en delivery: mismo paso siguiente que tras cobrar (ACEPTAR / IMPRIMIR, foco en IMPRIMIR).
   const payLater = () => {
     if (advance?.esDelivery && feedback.printUrl) {
-      onReplace(`Pedido #${advance.pedidoId} guardado. Se cobra ${formatMoney(total)} al entregar.`, { printUrl: feedback.printUrl, invoice: feedback.invoice, timeoutMs: 5000 });
+      onReplace(`Pedido #${advance.pedidoId} guardado. Se cobra ${formatMoney(total)} al entregar.`, printStep());
     } else onDismiss();
+  };
+
+  // Después de cobrar: primero IMPRIMIR PEDIDO / NO IMPRIMIR (solo el pedido) y, si la comanda está activa,
+  // un tercer paso IMPRIMIR COMANDA / NO IMPRIMIR. Sin ticket de pedido, queda el aviso de siempre.
+  function printStep() {
+    return pedidoDelTicket(feedback.printUrl)
+      ? { pedidoPrint: { pedidoId: advance.pedidoId } }
+      : { printUrl: feedback.printUrl, invoice: feedback.invoice, timeoutMs: 5000 };
+  }
+  const step = feedback?.pedidoPrint ? 'pedido' : feedback?.comandaPrint ? 'comanda' : null;
+  const stepId = (feedback?.pedidoPrint || feedback?.comandaPrint)?.pedidoId;
+  const stepUrl = step && `/api/pedidos/${stepId}/${step === 'pedido' ? 'ticket' : 'comanda'}.pdf`;
+
+  // La comanda se ofrece solo si el servidor la incluye en la impresión del pedido (configuración activa y con productos de cocina).
+  const askComanda = async (prefix) => {
+    setBusy(true);
+    setError('');
+    try {
+      const response = await fetch(urlConTerminal(`/api/pedidos/${stepId}/impresion`));
+      const data = response.headers.get('content-type')?.includes('application/json') ? await response.json() : null;
+      if (!response.ok) throw new Error(data?.error || 'No se pudo revisar si corresponde la comanda');
+      if (data?.documentos?.some(d => d.url.endsWith('/comanda.pdf'))) onReplace(`${prefix}¿Imprimir la comanda del pedido #${stepId}?`, { comandaPrint: { pedidoId: stepId } });
+      else if (prefix) onReplace(prefix.trim(), { timeoutMs: 3000 });
+      else onDismiss();
+    } catch (cause) {
+      setError(cause.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const finishStep = (prefix = '') => step === 'pedido' ? askComanda(prefix) : prefix ? onReplace(prefix.trim(), { timeoutMs: 3000 }) : onDismiss();
+
+  // Con agente de impresión manda solo este documento a la impresora; si no, el enlace abre el PDF en otra pestaña.
+  const printCurrent = async (event) => {
+    if (busy) { event.preventDefault(); return; }
+    if (!puedeImprimirDirecto() || event.ctrlKey || event.metaKey || event.shiftKey) { finishStep(); return; }
+    event.preventDefault();
+    const impresora = terminalActual().terminal.nombre_impresora;
+    setBusy(true);
+    setError('');
+    try {
+      await imprimirEnAgente(stepUrl, nombreDocumento(stepUrl), impresora);
+      await finishStep(`${step === 'pedido' ? 'Pedido enviado' : 'Comanda enviada'} a ${impresora}. `);
+    } catch (cause) {
+      setError(cause.message);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const trapTab = (event) => {
@@ -221,7 +269,8 @@ function OperationFeedbackDialog({ feedback, onDismiss, onHold, onReplace }) {
         if (event.key === 'Tab') trapTab(event);
         if (event.key === 'Escape' && !loading && !busy) {
           event.preventDefault();
-          onDismiss();
+          // Con formas de pago no hay botón PAGAR DESPUÉS: Escape hace ese paso.
+          if (forms.length) payLater(); else if (step) finishStep(); else onDismiss();
         }
       }}
     >
@@ -233,14 +282,21 @@ function OperationFeedbackDialog({ feedback, onDismiss, onHold, onReplace }) {
       <h2 id="operation-feedback-title">{title}</h2>
       <p id="operation-feedback-message" aria-live="polite">{message}</p>
       {feedback.lines?.length > 0 && <dl className="operation-feedback-lines">{feedback.lines.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>}
-      {!loading && forms.length > 0 && <div className="operation-feedback-pay">
-        <span>Cobrar {formatMoney(total)} con:</span>
+      {!loading && forms.length > 0 && <fieldset className="operation-feedback-pay">
+        <legend>FORMA DE PAGO</legend>
+        <span>Cobrar {formatMoney(total)}</span>
         <div className="operation-feedback-pay-buttons" role="group" aria-label="Forma de pago">
           {forms.map(f => { const fid = String(f.idforma_pago); return <button key={fid} ref={fid === defaultForm ? defaultPayRef : null} type="button" className={fid === defaultForm ? 'primary' : 'secondary'} disabled={busy} onClick={() => pay(fid)}>{payingForm === fid ? 'COBRANDO…' : f.nombre.toUpperCase()}</button>; })}
         </div>
         {error && <div className="operation-feedback-charge-error" role="alert">{error}</div>}
+      </fieldset>}
+      {/* Con formas de pago el diálogo muestra solo el cobro; IMPRIMIR y FACTURAR aparecen después de cobrar. */}
+      {!loading && step && <div className="operation-feedback-actions">
+        <button type="button" className="secondary operation-feedback-accept" disabled={busy} onClick={() => finishStep()}>NO IMPRIMIR</button>
+        <a ref={printRef} className="primary operation-feedback-print" href={urlConTerminal(stepUrl)} target="_blank" rel="noopener noreferrer" aria-disabled={busy} onClick={printCurrent}>{busy ? 'ENVIANDO…' : step === 'pedido' ? 'IMPRIMIR PEDIDO' : 'IMPRIMIR COMANDA'}</a>
+        {error && <div className="operation-feedback-charge-error" role="alert">{error}</div>}
       </div>}
-      {!loading && <div className="operation-feedback-actions">
+      {!loading && !forms.length && !step && <div className="operation-feedback-actions">
         <button ref={acceptRef} type="button" className={`${!(forms.length || feedback.printUrl) ? 'primary' : 'secondary'} operation-feedback-accept`} disabled={busy} onClick={forms.length ? payLater : onDismiss}>{forms.length ? 'PAGAR DESPUÉS' : 'ACEPTAR'}</button>
         {feedback.invoice && <button type="button" className="secondary operation-feedback-print" disabled={busy} onClick={() => { onDismiss(); feedback.invoice(); }}>FACTURAR</button>}
         {feedback.printUrl && <TicketLink ref={forms.length ? null : printRef} className={`${forms.length ? 'secondary' : 'primary'} operation-feedback-print`} href={feedback.printUrl} onClick={onDismiss}>{feedback.printLabel || 'IMPRIMIR'}</TicketLink>}

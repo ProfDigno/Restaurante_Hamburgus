@@ -115,7 +115,10 @@ function FacturaForm({ pedidoId, facturaId, onBack }) {
   const verifyRuc = () => run(async () => {
     setRuc(null);
     if (!cliente.ruc.trim()) throw new Error('Ingresá el RUC a verificar');
-    setRuc(await api(`/api/facturas/ruc/${encodeURIComponent(cliente.ruc.trim())}`));
+    const data = await api(`/api/facturas/ruc/${encodeURIComponent(cliente.ruc.trim())}`);
+    setRuc(data);
+    // Si se encontró la razón social, se carga sola junto con el RUC completo (con dígito verificador).
+    if (data.razon_social && data.dv_correcto !== false) setCliente(current => ({ ...current, ruc: data.ruc_completo || current.ruc, razon_social: data.razon_social }));
   });
   const save = () => run(async () => {
     const data = await mutate('/api/facturas', { fk_idpedido: pedidoId, cliente });
