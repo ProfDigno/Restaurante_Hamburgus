@@ -8,6 +8,12 @@ export const AGENTE_URL = 'http://127.0.0.1:9123';
 
 let estado = { listo: false, agente: null, terminal: null };
 let detectando = null;
+let reintento = null;
+// Si el agente no respondía (todavía no arrancó, se cerró un momento), se vuelve a buscar cada 15 s
+// y al volver a la pestaña, sin tener que recargar la página.
+const REINTENTO_MS = 15000;
+const reintentarSinAgente = () => { if (estado.listo && !estado.agente) detectarTerminal(true); };
+if (typeof window !== 'undefined') window.addEventListener('focus', reintentarSinAgente);
 const oyentes = new Set();
 const avisar = () => oyentes.forEach(fn => fn(estado));
 
@@ -32,6 +38,8 @@ export function detectarTerminal(forzar = false) {
     }
     estado = { listo: true, agente, terminal };
     avisar();
+    clearTimeout(reintento);
+    if (!agente) reintento = setTimeout(reintentarSinAgente, REINTENTO_MS);
     return estado;
   })();
   return detectando;
@@ -56,8 +64,25 @@ export function urlConTerminal(url) {
   return `${url}${url.includes('?') ? '&' : '?'}terminal=${id}`;
 }
 
-// La impresión directa corre si el agente responde y la PC tiene impresora asignada.
-export const puedeImprimirDirecto = () => Boolean(estado.agente && estado.terminal?.activo && estado.terminal?.nombre_impresora);
+// La impresión directa corre si el agente responde y la terminal no está desactivada (igual que la prueba de impresión).
+// Sin impresora asignada en Terminales, el agente usa la suya por defecto o la predeterminada de Windows,
+// salvo que esa sea una impresora "a archivo": ahí se abre el PDF en el navegador, como antes.
+export const puedeImprimirDirecto = () => Boolean(estado.agente && estado.terminal?.activo !== false && !destinoEsArchivo());
+
+// Impresora de tickets asignada a esta PC en Terminales ('' si no tiene: decide el agente).
+export const impresoraTickets = () => (estado.terminal?.activo && estado.terminal?.nombre_impresora) || '';
+
+// Nombre de la impresora a la que llega el ticket, para los avisos.
+export function destinoTickets() {
+  return impresoraTickets() || estado.agente?.impresoraPorDefecto || estado.agente?.predeterminadaWindows || 'la impresora predeterminada';
+}
+
+// La impresora que se usaría sin asignación es la predeterminada de Windows y es una impresora "a archivo" (PDF/XPS/OneNote):
+// el ticket terminaría como archivo y no en papel.
+export function destinoEsArchivo() {
+  if (impresoraTickets() || estado.agente?.impresoraPorDefecto) return false;
+  return /pdf|xps|onenote|fax/i.test(estado.agente?.predeterminadaWindows || '');
+}
 
 async function bajarPdf(url) {
   const pdf = await fetch(urlConTerminal(url));
@@ -84,7 +109,7 @@ async function encolarEnAgente(pdf, documento, impresora) {
 }
 
 // Baja el PDF del servidor y lo deja en la cola del agente. Devuelve el trabajo creado.
-export async function imprimirEnAgente(url, documento, impresora = estado.terminal?.nombre_impresora) {
+export async function imprimirEnAgente(url, documento, impresora = impresoraTickets()) {
   return encolarEnAgente(await bajarPdf(url), documento, impresora);
 }
 
@@ -94,7 +119,7 @@ export const pedidoDelTicket = url => /^\/api\/pedidos\/(\d+)\/ticket\.pdf$/.exe
 // Pedido y comanda: un trabajo por ticket, en orden, para que la impresora corte entre los dos.
 // Se bajan todos antes de mandar el primero. Devuelve los documentos enviados; si falla uno del medio,
 // el error dice cuáles salieron (enviados) y cuál falta (pendiente).
-export async function imprimirPedidoEnAgente(id, impresora = estado.terminal?.nombre_impresora) {
+export async function imprimirPedidoEnAgente(id, impresora = impresoraTickets()) {
   const ticket = `/api/pedidos/${id}/ticket.pdf`;
   let documentos = [{ url: ticket, nombre: nombreDocumento(ticket) }];
   const respuesta = await fetch(urlConTerminal(`/api/pedidos/${id}/impresion`));

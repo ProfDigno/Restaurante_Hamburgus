@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from './pedidos-api.js';
-import { AGENTE_URL, detectarTerminal, imprimirEnAgente, urlConTerminal, useTerminal } from './terminal.js';
+import { AGENTE_URL, destinoEsArchivo, destinoTickets, detectarTerminal, imprimirEnAgente, urlConTerminal, useTerminal } from './terminal.js';
 import './factura.css';
 import './comanda-config.css';
 
@@ -16,7 +16,7 @@ function EstaPc({ setError, setNotice }) {
     setBusy(true); setError(''); setNotice('');
     try {
       await imprimirEnAgente(`/api/impresora-config/prueba.pdf?pc=${encodeURIComponent(terminal?.nombre || agente.equipo)}`, 'Prueba de impresión');
-      setNotice(`Prueba enviada a ${terminal?.nombre_impresora || agente.impresoraPorDefecto || agente.predeterminadaWindows || 'la impresora por defecto'}.`);
+      setNotice(`Prueba enviada a ${destinoTickets()}.${terminal?.activo && !terminal.nombre_impresora ? ' Los pedidos y comandas salen en la misma impresora; para fijarla asignala abajo en Terminales.' : ''}`);
     } catch (cause) { setError(cause.message); } finally { setBusy(false); }
   };
   const probarFactura = async () => {
@@ -44,7 +44,7 @@ function EstaPc({ setError, setNotice }) {
     </> : <>
       <div className="invoice-grid">
         <p><strong>PC:</strong> {agente.equipo}{terminal?.nombre && terminal.nombre !== agente.equipo ? ` (${terminal.nombre})` : ''}</p>
-        <p><strong>Impresora de tickets:</strong> {terminal?.nombre_impresora || <span className="muted">ninguna — asignala abajo en Terminales</span>}</p>
+        <p><strong>Impresora de tickets:</strong> {terminal?.nombre_impresora || <span className="muted">ninguna asignada — se usa {destinoTickets()}; asignala abajo en Terminales</span>}</p>
         <p><strong>Impresora de factura:</strong> {terminal?.impresora_factura || <span className="muted">ninguna — la factura se abre en el navegador</span>}</p>
         <p><strong>Agente:</strong> v{agente.version} · Java {agente.java}</p>
         <p><strong>Cola:</strong> {agente.cola.pendientes} pendientes · {agente.cola.errores} con error</p>
@@ -53,6 +53,7 @@ function EstaPc({ setError, setNotice }) {
         ? <div className="alert error" role="alert">{SIN_COMANDA}</div>
         : <label className="check-label"><input type="checkbox" checked={terminal.imprime_comanda} disabled={busy} onChange={cambiarComanda} /> En esta PC: imprimir comanda detrás del pedido (se guarda al marcar)</label>)}
       {terminal && !terminal.activo && <div className="alert info" role="status">Esta terminal está desactivada: los tickets se abren en el navegador.</div>}
+      {terminal?.activo !== false && destinoEsArchivo() && <div className="alert error" role="alert">Esta PC no tiene impresora de tickets asignada y la predeterminada de Windows es «{agente.predeterminadaWindows}» (guarda archivos, no imprime): los pedidos y comandas se abren en el navegador. Asigná la impresora de tickets abajo en Terminales.</div>}
     </>}
     <div className="invoice-actions">
       <a className="secondary ticket-link" href="/api/impresora-config/agente.zip" download>Descargar agente de impresión</a>

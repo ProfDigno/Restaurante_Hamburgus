@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { formatMoney } from './formatters.js';
 import { defaultFormId } from './FormaPagoBotones.jsx';
 import TicketLink from './TicketLink.jsx';
-import { imprimirEnAgente, nombreDocumento, pedidoDelTicket, puedeImprimirDirecto, terminalActual, urlConTerminal } from './terminal.js';
+import { destinoTickets, imprimirEnAgente, nombreDocumento, pedidoDelTicket, puedeImprimirDirecto, urlConTerminal } from './terminal.js';
 import './operation-feedback.css';
 
 const FeedbackContext = createContext(null);
@@ -234,12 +234,12 @@ function OperationFeedbackDialog({ feedback, onDismiss, onHold, onReplace }) {
     if (busy) { event.preventDefault(); return; }
     if (!puedeImprimirDirecto() || event.ctrlKey || event.metaKey || event.shiftKey) { finishStep(); return; }
     event.preventDefault();
-    const impresora = terminalActual().terminal.nombre_impresora;
+    const destino = destinoTickets();
     setBusy(true);
     setError('');
     try {
-      await imprimirEnAgente(stepUrl, nombreDocumento(stepUrl), impresora);
-      await finishStep(`${step === 'pedido' ? 'Pedido enviado' : 'Comanda enviada'} a ${impresora}. `);
+      await imprimirEnAgente(stepUrl, nombreDocumento(stepUrl));
+      await finishStep(`${step === 'pedido' ? 'Pedido enviado' : 'Comanda enviada'} a ${destino}. `);
     } catch (cause) {
       setError(cause.message);
     } finally {
