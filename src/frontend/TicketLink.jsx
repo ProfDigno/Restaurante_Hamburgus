@@ -1,6 +1,6 @@
 import { forwardRef } from 'react';
 import { useOperationFeedback } from './OperationFeedback.jsx';
-import { destinoTickets, imprimirEnAgente, imprimirPedidoEnAgente, nombreDocumento, pedidoDelTicket, puedeImprimirDirecto, urlConTerminal, useTerminal } from './terminal.js';
+import { destinoTickets, esperarTerminal, imprimirEnAgente, imprimirPedidoEnAgente, nombreDocumento, pedidoDelTicket, puedeImprimirDirecto, terminalActual, urlConTerminal, useTerminal } from './terminal.js';
 
 // Botón/enlace de ticket: si esta PC tiene el agente de impresión, manda el ticket directo
 // a la impresora asignada (o, sin asignar, a la predeterminada del agente o de Windows); si no, abre el PDF en otra pestaña (con el papel de esta PC).
@@ -13,9 +13,15 @@ const TicketLink = forwardRef(function TicketLink({ href, onClick, children, ...
   const pedidoId = pedidoDelTicket(href);
   const url = urlConTerminal(pedidoId ? `${href}?impresion=1` : href);
 
-  const click = event => {
+  const click = async event => {
     onClick?.(event);
-    if (!puedeImprimirDirecto() || event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    // Búsqueda del agente sin terminar: se espera (hasta 2 s) y recién ahí se decide entre impresora y PDF.
+    if (!terminalActual().listo) {
+      event.preventDefault();
+      await esperarTerminal();
+      if (!puedeImprimirDirecto()) { window.open(url, '_blank', 'noopener'); return; }
+    } else if (!puedeImprimirDirecto()) return;
     event.preventDefault();
     const impresora = destinoTickets();
     const id = feedback.begin(`Enviando a ${impresora}…`);

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { formatMoney } from './formatters.js';
 import { defaultFormId } from './FormaPagoBotones.jsx';
 import TicketLink from './TicketLink.jsx';
-import { destinoTickets, imprimirEnAgente, nombreDocumento, pedidoDelTicket, puedeImprimirDirecto, urlConTerminal } from './terminal.js';
+import { destinoTickets, esperarTerminal, imprimirEnAgente, nombreDocumento, pedidoDelTicket, puedeImprimirDirecto, terminalActual, urlConTerminal } from './terminal.js';
 import './operation-feedback.css';
 
 const FeedbackContext = createContext(null);
@@ -232,7 +232,15 @@ function OperationFeedbackDialog({ feedback, onDismiss, onHold, onReplace }) {
   // Con agente de impresión manda solo este documento a la impresora; si no, el enlace abre el PDF en otra pestaña.
   const printCurrent = async (event) => {
     if (busy) { event.preventDefault(); return; }
-    if (!puedeImprimirDirecto() || event.ctrlKey || event.metaKey || event.shiftKey) { finishStep(); return; }
+    if (event.ctrlKey || event.metaKey || event.shiftKey) { finishStep(); return; }
+    // Si la búsqueda del agente todavía no terminó en esta ventana, se espera (dura hasta 2 s) antes de decidir.
+    if (!terminalActual().listo) {
+      event.preventDefault();
+      setBusy(true);
+      await esperarTerminal();
+      setBusy(false);
+      if (!puedeImprimirDirecto()) { window.open(urlConTerminal(stepUrl), '_blank', 'noopener'); finishStep(); return; }
+    } else if (!puedeImprimirDirecto()) { finishStep(); return; }
     event.preventDefault();
     const destino = destinoTickets();
     setBusy(true);

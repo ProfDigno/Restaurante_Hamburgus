@@ -2,9 +2,17 @@ import { useEffect, useState } from 'react';
 import Pedidos from './Pedidos.jsx';
 import './pedido-ventana.css';
 import useTablet from './useTablet.js';
+import { useTerminal } from './terminal.js';
 
 const mobileQuery = '(max-width: 900px)';
 const isMobileDevice = () => /Android|iPhone|iPod|Mobile/i.test(navigator.userAgent) || window.matchMedia(mobileQuery).matches;
+
+// Esta ventana no tiene la barra superior (donde el indicador 🖨 busca el agente): se busca acá, ya con sesión,
+// para que IMPRIMIR PEDIDO / COMANDA de un pedido nuevo vaya directo a la impresora.
+function BuscarAgente() {
+  useTerminal();
+  return null;
+}
 
 export default function PedidoVentana() {
   const [session, setSession] = useState({ access: 'loading', user: null });
@@ -34,5 +42,5 @@ export default function PedidoVentana() {
   const cuentaId = Number(new URLSearchParams(window.location.search).get('cuenta'));
   const mesaId = Number(new URLSearchParams(window.location.search).get('mesa'));
   const context = Number.isInteger(cuentaId) && cuentaId > 0 ? { cuentaId } : Number.isInteger(mesaId) && mesaId > 0 ? { mesaId } : null;
-  return <main className={`pos-window${tablet ? ' pos-tablet' : mobile ? ' pos-mobile' : ''}`}><Pedidos user={session.user} context={context} onInvoice={pedidoId => window.open(`/?factura=${pedidoId}`, '_blank', 'noopener')} pos /></main>;
+  return <main className={`pos-window${tablet ? ' pos-tablet' : mobile ? ' pos-mobile' : ''}`}><BuscarAgente /><Pedidos user={session.user} context={context} onInvoice={pedidoId => window.open(`/?factura=${pedidoId}`, '_blank', 'noopener')} pos /></main>;
 }

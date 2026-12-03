@@ -57,6 +57,12 @@ export function useTerminal() {
 
 export const terminalActual = () => estado;
 
+// Espera a que termine la búsqueda del agente (la arranca si nadie la había pedido en esta ventana).
+export async function esperarTerminal() {
+  if (!estado.listo) await detectarTerminal();
+  return estado;
+}
+
 // Agrega ?terminal=ID para que el servidor arme el ticket con el papel de esta PC.
 export function urlConTerminal(url) {
   const id = estado.terminal?.activo ? estado.terminal.idterminal : null;
