@@ -60,7 +60,8 @@ export const menuSections = [
       { id: 'pagos', label: 'Pagos', path: '/pagos' },
       { id: 'formas-pago', label: 'Formas de pago', path: '/formas-pago' },
       { id: 'maquinas-pos', label: 'Máquinas POS', path: '/maquinas-pos' },
-      { id: 'pagos-delivery', label: 'Pagos a delivery', path: '/pagos-delivery' }
+      { id: 'pagos-delivery', label: 'Pagos a delivery', path: '/pagos-delivery' },
+      { id: 'pagos-delivery-general', label: 'Pagos a delivery general', path: '/pagos-delivery-general' }
     ]
   },
   {
@@ -103,7 +104,7 @@ export const implementedForms = new Set([
   'unidades-menu', 'ubicaciones-mesa', 'mesas-config', 'ingredientes', 'insumos',
   'unidades-medida', 'conversiones-unidad', 'caja', 'formas-pago', 'gastos', 'kpi-gastos', 'gasto-tipos',
   'clientes', 'zonas', 'usuarios', 'roles', 'permisos', 'compras', 'kpi-compras', 'proveedores', 'personal', 'vales',
-  'facturas', 'datos-restaurante', 'configuracion-comanda', 'configuracion-impresora','auditoria', 'kpi-rentabilidad', 'kpi-vales', 'cargos', 'pagos-delivery', 'maquinas-pos'
+  'facturas', 'datos-restaurante', 'configuracion-comanda', 'configuracion-impresora','auditoria', 'kpi-rentabilidad', 'kpi-vales', 'cargos', 'pagos-delivery', 'pagos-delivery-general', 'maquinas-pos'
 ]);
 
 export const permissionCode = (formId) => `FORM_${formId.toUpperCase().replaceAll('-', '_')}`;

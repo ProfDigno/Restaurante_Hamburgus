@@ -23,6 +23,8 @@ export const ACCIONES = {
   PERMISO_MODIFICADO: 'Permiso modificado',
   PAGO_DELIVERY_ANULADO: 'Pago a delivery anulado',
   PAGO_DELIVERY_SIN_CAJA: 'Delivery marcado como pagado sin caja',
+  PAGO_DELIVERY_GENERAL: 'Pago a delivery general registrado',
+  PAGO_DELIVERY_GENERAL_ANULADO: 'Pago a delivery general anulado',
   ENTREGADOR_ASIGNADO: 'Entregador asignado a pedido',
   PEDIDO_FORMA_PAGO_ENTREGA: 'Forma de pago indicada por el entregador',
   PEDIDO_COBRO_CAMBIO_FORMA: 'Cobro corregido por el entregador (cambio de forma de pago)',

@@ -46,6 +46,7 @@ import kpiValeRoutes from './routes/kpi-vale.routes.js';
 import cargoPersonalRoutes from './routes/cargo-personal.routes.js';
 import maquinaPosRoutes from './routes/maquina-pos.routes.js';
 import pagoDeliveryRoutes from './routes/pago-delivery.routes.js';
+import pagoDeliveryGeneralRoutes from './routes/pago-delivery-general.routes.js';
 import deliveryAppRoutes from './routes/delivery-app.routes.js';
 import { requireAuth, requirePermission } from './middleware/auth.js';
 import { notFound, errorHandler } from './middleware/error.js';
@@ -107,6 +108,7 @@ app.use('/api/cajas', requireAuth, (req, res, next) =>
 app.use('/api/gasto-tipos', requireAuth, requirePermission('gasto-tipos'), gastoTipoRoutes);
 app.use('/api/gastos', requireAuth, requirePermission('gastos'), gastoRoutes);
 app.use('/api/pagos-delivery', requireAuth, requirePermission('pagos-delivery'), pagoDeliveryRoutes);
+app.use('/api/pagos-delivery-general', requireAuth, requirePermission('pagos-delivery-general'), pagoDeliveryGeneralRoutes);
 app.use('/api/kpi-gastos', requireAuth, requirePermission('kpi-gastos'), kpiGastoRoutes);
 app.use('/api/kpi-compras', requireAuth, requirePermission('kpi-compras'), kpiCompraRoutes);
 app.use('/api/personal', requireAuth, requirePermission('personal'), personalRoutes);

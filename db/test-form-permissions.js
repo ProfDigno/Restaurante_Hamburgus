@@ -34,7 +34,7 @@ try {
     return data;
   }
   const admin = await call('/api/auth/me');
-  assert.equal(admin.user.permisos.filter(code => code.startsWith('FORM_')).length, 42); // 41 formularios + "Pedidos: anular"
+  assert.equal(admin.user.permisos.filter(code => code.startsWith('FORM_')).length, 43); // 42 formularios + "Pedidos: anular"
   assert.deepEqual(admin.menu.map(section => section.label), ['Operación', 'Usuarios', 'RR.HH.', 'Cliente', 'Productos', 'Mesas', 'Caja y finanzas', 'Gasto', 'Compra', 'Factura', 'Configuración del sistema']);
   assert.deepEqual(admin.menu.map(section => section.items.map(item => item.id)), [
     ['mesas', 'solo-mesas', 'historial-mesas', 'pedidos', 'solo-pedido', 'comanda', 'kpi-pedidos', 'kpi-rentabilidad'],
@@ -43,7 +43,7 @@ try {
     ['clientes', 'zonas', 'delivery'],
     ['categorias', 'menu', 'grupos', 'unidades-menu', 'ingredientes', 'insumos', 'unidades-medida', 'conversiones-unidad'],
     ['ubicaciones-mesa', 'mesas-config'],
-    ['caja', 'formas-pago', 'maquinas-pos', 'pagos-delivery'],
+    ['caja', 'formas-pago', 'maquinas-pos', 'pagos-delivery', 'pagos-delivery-general'],
     ['gastos', 'kpi-gastos', 'gasto-tipos'],
     ['compras', 'kpi-compras', 'proveedores'],
     ['facturas'],

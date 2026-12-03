@@ -33,6 +33,7 @@ INSERT INTO usuario_rol_evento (nombre, descripcion, codigo_evento, creado_por) 
   ('Vales', 'Acceso al formulario Vales (RR.HH.)', 'FORM_VALES', 'SISTEMA'),
   ('Cargos', 'Acceso al catálogo de cargos del personal (RR.HH.)', 'FORM_CARGOS', 'SISTEMA'),
   ('Pagos a delivery', 'Acceso a los pagos a entregadores de delivery', 'FORM_PAGOS_DELIVERY', 'SISTEMA'),
+  ('Pagos a delivery general', 'Liquidación en bloque de entregadores (monto pedido, POS y efectivo)', 'FORM_PAGOS_DELIVERY_GENERAL', 'SISTEMA'),
   ('Análisis de vales', 'Acceso al análisis de vales del personal (RR.HH.)', 'FORM_KPI_VALES', 'SISTEMA'),
   ('Compra', 'Acceso al formulario Compra', 'FORM_COMPRAS', 'SISTEMA'),
   ('Proveedor', 'Acceso al formulario Proveedor', 'FORM_PROVEEDORES', 'SISTEMA'),

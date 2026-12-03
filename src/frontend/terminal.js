@@ -118,7 +118,7 @@ export async function imprimirPedidoEnAgente(id, impresora = estado.terminal?.no
 
 // Nombre legible del documento a partir de la URL del ticket ("/api/pedidos/5/ticket.pdf" → "Pedido #5").
 export function nombreDocumento(url) {
-  const tipos = { pedidos: 'Pedido', cajas: 'Cierre de caja', gastos: 'Gasto', compras: 'Compra', vales: 'Vale', 'pagos-delivery': 'Pago a delivery' };
+  const tipos = { pedidos: 'Pedido', cajas: 'Cierre de caja', gastos: 'Gasto', compras: 'Compra', vales: 'Vale', 'pagos-delivery': 'Pago a delivery', 'pagos-delivery-general': 'Pago a delivery general' };
   const m = /\/api\/([^/]+)\/(?:(?:historial|cuentas)\/)?(\d+)\//.exec(url);
   if (!m) return 'Ticket';
   if (url.includes('/comanda.pdf')) return `Comanda #${m[2]}`;

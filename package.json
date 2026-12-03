@@ -50,6 +50,7 @@
     "db:migrate-rendicion-pos": "node db/migrate-rendicion-pos.js",
     "db:migrate-factura-preimpresa": "node db/migrate-factura-preimpresa.js",
     "db:migrate-cierre-arqueo": "node db/migrate-cierre-arqueo.js",
+    "db:migrate-pago-delivery-general": "node db/migrate-pago-delivery-general.js",
     "test:pedidos": "node db/test-pedidos-web.js && node db/test-pedidos-http.js",
     "test:form-permissions": "node db/test-form-permissions.js",
     "test:delivery-panel": "node db/test-delivery-panel.js",
@@ -63,7 +64,8 @@
     "test:cargos": "node db/test-cargos.js",
     "test:observacion": "node db/test-observacion.js",
     "test:pago-delivery": "node db/test-pago-delivery.js",
-    "test:rendicion-delivery": "node db/test-rendicion-delivery.js"
+    "test:rendicion-delivery": "node db/test-rendicion-delivery.js",
+    "test:pago-delivery-general": "node db/test-pago-delivery-general.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
