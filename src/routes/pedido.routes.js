@@ -92,16 +92,21 @@ router.put('/clientes/:id/zona',route(async req=>{
   if(!updated.rows.length)fail('Cliente no encontrado o inactivo',404);
   return {item:(await pool.query(quickClientSelect,[clientId])).rows[0]};
 }));
-// Delivery: completa la dirección y/o el teléfono que le faltan al cliente (no pisa datos que ya tiene).
+// Delivery: edita la dirección y/o el teléfono del cliente elegido en el pedido. Solo cambia los campos enviados;
+// ninguno puede quedar vacío porque el pedido DELIVERY los exige.
 router.put('/clientes/:id/contacto',route(async req=>{
   const clientId=id(req.params.id);
-  const address=String(req.body?.direccion??'').trim().replace(/\s+/g,' ').toUpperCase()||null;
-  const phone=String(req.body?.telefono??'').trim()||null;
+  const body=req.body||{};
+  const hasAddress=Object.hasOwn(body,'direccion'),hasPhone=Object.hasOwn(body,'telefono');
+  if(!hasAddress&&!hasPhone)fail('Ingresá la dirección o el teléfono');
+  const address=hasAddress?String(body.direccion??'').trim().replace(/\s+/g,' ').toUpperCase():null;
+  const phone=hasPhone?String(body.telefono??'').trim():null;
+  if(hasAddress&&!address)fail('La dirección del cliente no puede quedar vacía');
+  if(hasPhone&&!phone)fail('El teléfono del cliente no puede quedar vacío');
   if(address&&address.length>250)fail('La dirección no puede superar 250 caracteres');
   if(phone&&(phone.length>40||!/^[0-9+\s-]+$/.test(phone)))fail('El teléfono solo admite números');
-  if(!address&&!phone)fail('Ingresá la dirección o el teléfono');
   try{
-    const updated=await pool.query('UPDATE cliente SET direccion=COALESCE(direccion,$2),telefono=COALESCE(telefono,$3) WHERE idcliente=$1 AND activo AND NOT es_ocacional RETURNING idcliente',[clientId,address,phone]);
+    const updated=await pool.query('UPDATE cliente SET direccion=COALESCE($2,direccion),telefono=COALESCE($3,telefono) WHERE idcliente=$1 AND activo AND NOT es_ocacional RETURNING idcliente',[clientId,address,phone]);
     if(!updated.rows.length)fail('Cliente no encontrado, inactivo u ocasional',404);
   }catch(e){if(e.code==='23505')fail('Ya existe otro cliente con ese teléfono',409);throw e;}
   return {item:(await pool.query(quickClientSelect,[clientId])).rows[0]};
@@ -120,7 +125,9 @@ router.get('/formas-pago',route(async()=>({items:(await pool.query('SELECT * FRO
 router.get('/cuentas/:id',route(req=>account(pool,req.params.id)));
 router.post('/cuentas/:id/cobrar',formAccess,route(req=>operation(req,c=>collect(c,req.params.id,req.body,req.user))));
 router.get('/caja',formAccess,route(async()=>({caja:(await pool.query("SELECT * FROM caja_gral WHERE estado='abierta'")).rows[0]||null,formas:(await pool.query('SELECT * FROM forma_pago WHERE activo ORDER BY orden,nombre')).rows})));
-router.post('/caja/abrir',formAccess,route(req=>operation(req,async c=>{
+// Abrir caja exige el permiso de rol "Caja: abrir", igual que /api/cajas/abrir.
+const openCashAccess=(req,res,next)=>req.user.permisos.includes('FORM_CAJA_ABRIR')?next():res.status(403).json({error:'No tenés permiso para abrir la caja'});
+router.post('/caja/abrir',formAccess,openCashAccess,route(req=>operation(req,async c=>{
   const balances=req.body.saldos||{};
   if (typeof balances!=='object'||Array.isArray(balances)) fail('Saldos inválidos');
   for (const [key,value] of Object.entries(balances)){id(key);integer(value,'Saldo inicial');}

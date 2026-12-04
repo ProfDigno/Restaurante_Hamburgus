@@ -347,3 +347,9 @@
 /* Anular en la tabla de pedidos: rojizo */
 .order-list-actions .order-action-icon.order-action-cancel{color:#c0392b;border-color:#f1c4bd}
 .order-list-actions .order-action-icon.order-action-cancel:hover:not(:disabled){background:#fff1ee;border-color:#e8a194}
+
+/* Dirección y teléfono del cliente en Delivery: precargados y editables; se marcan mientras tienen cambios sin guardar. */
+.delivery-info .client-contact-field { display: inline-flex; align-items: center; gap: 6px; margin-right: 10px; font-size: 12px; font-weight: 700; color: #53655f; }
+.delivery-info .client-contact-field .zone-change { margin-left: 0; width: 280px; }
+.delivery-info .client-contact-field .client-phone { width: 150px; }
+.delivery-info .zone-change.is-dirty { border-color: #e0a43a; background: #fff8e8; }
