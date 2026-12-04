@@ -68,3 +68,7 @@
 .cash-diff.ok strong { color: #28714b; } .cash-diff.over strong { color: #8a6200; } .cash-diff.short strong { color: #b44e43; }
 .cash-closed-count { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin: 18px 0; padding: 14px; border: 1px solid var(--line); border-radius: 12px; }
 @media (max-width: 760px) { .cash-count { grid-template-columns: 1fr; } }
+
+/* Botón para corregir el saldo inicial de la caja abierta y aviso de apertura sin permiso. */
+.cash-edit-opening { margin-left: 6px; padding: 0 6px; min-height: 0; line-height: 1.4; font-size: .9em; vertical-align: middle; }
+.cash-open-denied { text-align: center; }

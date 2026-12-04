@@ -34,7 +34,7 @@ try {
     return data;
   }
   const admin = await call('/api/auth/me');
-  assert.equal(admin.user.permisos.filter(code => code.startsWith('FORM_')).length, 43); // 42 formularios + "Pedidos: anular"
+  assert.equal(admin.user.permisos.filter(code => code.startsWith('FORM_')).length, 44); // 42 formularios + "Pedidos: anular" + "Caja: abrir"
   assert.deepEqual(admin.menu.map(section => section.label), ['Operación', 'Usuarios', 'RR.HH.', 'Cliente', 'Productos', 'Mesas', 'Caja y finanzas', 'Gasto', 'Compra', 'Factura', 'Configuración del sistema']);
   assert.deepEqual(admin.menu.map(section => section.items.map(item => item.id)), [
     ['mesas', 'solo-mesas', 'historial-mesas', 'pedidos', 'solo-pedido', 'comanda', 'kpi-pedidos', 'kpi-rentabilidad'],
@@ -65,7 +65,9 @@ try {
   await call('/api/productos-menu', { as: 'mozo', status: 403 });
   await call('/api/usuarios', { as: 'mozo', status: 403 });
   await call('/api/cajas/estado', { as: 'mozo' });
-  await call('/api/cajas/abrir', { as: 'mozo', method: 'POST', body: { monto_inicial: 10000, clave: randomUUID() } });
+  assert.equal((await call('/api/cajas/estado', { as: 'mozo' })).puede_abrir, false);
+  await call('/api/cajas/abrir', { as: 'mozo', method: 'POST', body: { monto_inicial: 10000, clave: randomUUID() }, status: 403 });
+  await call('/api/cajas/abrir', { method: 'POST', body: { monto_inicial: 10000, clave: randomUUID() } });
   await call('/api/gastos', { as: 'mozo', status: 403 });
   await call('/api/compras', { as: 'mozo', status: 403 });
   await call('/api/proveedores', { as: 'mozo', status: 403 });

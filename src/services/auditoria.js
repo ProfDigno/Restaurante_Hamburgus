@@ -14,6 +14,7 @@ export const ACCIONES = {
   GASTO_ANULADO: 'Gasto anulado',
   VALE_ANULADO: 'Vale anulado',
   CAJA_CIERRE_DIFERENCIA: 'Cierre de caja con diferencia',
+  CAJA_SALDO_INICIAL: 'Saldo inicial de caja editado',
   FACTURA_CANCELADA: 'Factura cancelada',
   FACTURA_ANULADA: 'Factura pre-impresa anulada',
   USUARIO_CREADO: 'Usuario creado',

@@ -124,12 +124,18 @@ async function pendingPayments(client) {
   return result.rows;
 }
 
-router.get('/estado', route(async () => ({
+// Abrir la caja y editar su saldo inicial requieren el permiso de rol "Caja: abrir".
+const puedeAbrir = (user) => !!user?.permisos?.includes('FORM_CAJA_ABRIR');
+const openAccess = (req, res, next) => puedeAbrir(req.user) ? next()
+  : res.status(403).json({ error: 'No tenés permiso para abrir la caja. Pedí a un administrador que habilite el permiso «Caja: abrir» en tu rol.' });
+
+router.get('/estado', route(async (req) => ({
   caja: (await pool.query(`${summarySql} WHERE cg.estado='abierta'`)).rows[0] || null,
-  efectivo: await activeCash()
+  efectivo: await activeCash(),
+  puede_abrir: puedeAbrir(req.user)
 })));
 
-router.post('/abrir', route((req) => operation(req, async (client) => {
+router.post('/abrir', openAccess, route((req) => operation(req, async (client) => {
   const monto = integer(req.body?.monto_inicial ?? '', 'Monto inicial');
   const efectivo = await activeCash(client);
   const saldos = { [efectivo.idforma_pago]: monto };
@@ -152,9 +158,30 @@ router.get('/', formAccess, route(async (req) => {
   ]);
   const total = count.rows[0].total;
   // Delivery ya cobrado que todavía no se pagó al entregador: está en caja pero no es del local.
-  return { abierta: open.rows[0] || null, delivery_pendiente: open.rows[0] ? await deliveryPendienteDeCaja() : null,
+  return { abierta: open.rows[0] || null, puede_abrir: puedeAbrir(req.user), delivery_pendiente: open.rows[0] ? await deliveryPendienteDeCaja() : null,
     por_usuario: open.rows[0] ? await resumenPorUsuario(pool, open.rows[0].idcaja_gral) : null, cerradas: closed.rows, total, page, pageSize, totalPages: Math.max(1, Math.ceil(total / pageSize)) };
 }));
+
+// Corrige el saldo inicial (en la forma de pago por defecto) de la caja abierta; queda en Auditoría.
+router.put('/:id/saldo-inicial', formAccess, openAccess, route((req) => operation(req, async (client) => {
+  const cajaId = id(req.params.id);
+  const monto = integer(req.body?.monto_inicial ?? '', 'Saldo inicial');
+  const caja = (await client.query('SELECT estado FROM caja_gral WHERE idcaja_gral=$1 FOR UPDATE', [cajaId])).rows[0];
+  if (!caja) fail('Caja no encontrada', 404);
+  if (caja.estado !== 'abierta') fail('Solo se puede editar el saldo inicial de la caja abierta');
+  const efectivo = await activeCash(client);
+  const anterior = (await client.query('SELECT monto_inicial FROM caja_arqueo WHERE fk_idcaja_gral=$1 AND fk_idforma_pago=$2 FOR UPDATE',
+    [cajaId, efectivo.idforma_pago])).rows[0];
+  const antes = anterior ? Number(anterior.monto_inicial) : 0;
+  if (antes === monto) return { idcaja_gral: cajaId, monto_inicial: monto };
+  if (anterior) await client.query(`UPDATE caja_arqueo SET monto_esperado=monto_esperado-monto_inicial+$3, monto_inicial=$3
+    WHERE fk_idcaja_gral=$1 AND fk_idforma_pago=$2`, [cajaId, efectivo.idforma_pago, monto]);
+  else await client.query(`INSERT INTO caja_arqueo (fk_idcaja_gral, fk_idforma_pago, monto_inicial, monto_esperado, creado_por)
+    VALUES ($1,$2,$3,$3,$4)`, [cajaId, efectivo.idforma_pago, monto, req.user.login]);
+  await auditar(client, req.user, { accion: 'CAJA_SALDO_INICIAL', entidad: 'caja', id: cajaId,
+    antes: { saldo_inicial: antes }, despues: { saldo_inicial: monto } });
+  return { idcaja_gral: cajaId, monto_inicial: monto };
+})));
 
 router.get('/:id', formAccess, route(async (req) => {
   const cajaId = id(req.params.id);

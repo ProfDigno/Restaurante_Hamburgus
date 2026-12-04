@@ -62,7 +62,8 @@ INSERT INTO usuario_rol_evento (nombre, descripcion, codigo_evento, creado_por) 
   ('Configuración de comanda', 'Acceso a la configuración de la comanda', 'FORM_CONFIGURACION_COMANDA', 'SISTEMA'),
   ('Configuración de impresora', 'Acceso a la configuración de la impresora de tickets', 'FORM_CONFIGURACION_IMPRESORA', 'SISTEMA'),
   ('Auditoría', 'Acceso al registro de auditoría de acciones sensibles', 'FORM_AUDITORIA', 'SISTEMA'),
-  ('Pedidos: anular', 'Permite anular pedidos. Sin este permiso el botón ANULAR muestra un aviso.', 'FORM_PEDIDOS_ANULAR', 'SISTEMA')
+  ('Pedidos: anular', 'Permite anular pedidos. Sin este permiso el botón ANULAR muestra un aviso.', 'FORM_PEDIDOS_ANULAR', 'SISTEMA'),
+  ('Caja: abrir', 'Permite abrir la caja y editar el saldo inicial de la caja abierta. Sin este permiso se muestra un aviso.', 'FORM_CAJA_ABRIR', 'SISTEMA')
 ON CONFLICT (codigo_evento) DO NOTHING;
 INSERT INTO usuario_rol_item (fk_idusuario_rol, fk_idusuario_rol_evento, creado_por)
 SELECT r.idusuario_rol, e.idusuario_rol_evento, 'SISTEMA'

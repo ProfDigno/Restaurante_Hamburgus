@@ -127,5 +127,7 @@ export const specialPermissions = [
   { id: 'pedidos-solo-propios', label: 'Pedidos: ver solo los propios', section: 'Pedidos', code: permissionCode('pedidos-solo-propios'),
     description: 'En Pedidos, el usuario solo ve los pedidos que él creó. Sin este permiso ve todos.' },
   { id: 'pedidos-anular', label: 'Pedidos: anular', section: 'Pedidos', code: permissionCode('pedidos-anular'),
-    description: 'Permite anular pedidos. Sin este permiso el botón ANULAR muestra un aviso.' }
+    description: 'Permite anular pedidos. Sin este permiso el botón ANULAR muestra un aviso.' },
+  { id: 'caja-abrir', label: 'Caja: abrir', section: 'Caja y finanzas', code: permissionCode('caja-abrir'),
+    description: 'Permite abrir la caja y editar el saldo inicial de la caja abierta. Sin este permiso se muestra un aviso.' }
 ];
