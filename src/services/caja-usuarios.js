@@ -1,8 +1,18 @@
 // Resumen de la caja abierta por usuario (el que creó el pedido): cobrado en la caja por forma de pago
 // y lo que todavía falta cobrar. Un pago de cuenta (mesa cobrada entera, sin pedido) y el saldo de una
 // cuenta abierta se reparten entre sus pedidos en proporción a su total.
-// Descuentos: los de los pedidos de las cuentas cobradas en esta caja (mismo criterio que el ticket de cierre);
-// el descuento de una cuenta entera se reparte entre sus pedidos como los cobros.
+// Descuentos: los de los pedidos de las cuentas de la caja (cuentasDescuentoSql, mismo criterio que el ticket de
+// cierre); el descuento de una cuenta entera se reparte entre sus pedidos como los cobros.
+
+// Cuentas cuyos descuentos corresponden a la caja $1: las cobradas en ella y las que nunca tuvieron cobros (cortesía
+// del 100 %, total 0) con pedidos creados mientras la caja estuvo abierta. Una cuenta con saldo no puede quedar sin
+// cobrar al cierre, así que cada descuento se cuenta en una sola caja.
+export const cuentasDescuentoSql = `
+  SELECT pg.fk_idcuenta AS id FROM caja_item i JOIN pago pg ON pg.idpago=i.fk_idpago WHERE i.fk_idcaja_gral=$1
+  UNION
+  SELECT p.fk_idcuenta FROM pedido p JOIN caja_gral cg ON cg.idcaja_gral=$1
+  WHERE p.estado<>'cancelado' AND p.fecha_creado>=cg.fecha_apertura AND (cg.fecha_cierre IS NULL OR p.fecha_creado<cg.fecha_cierre)
+    AND NOT EXISTS (SELECT 1 FROM pago pg WHERE pg.fk_idcuenta=p.fk_idcuenta)`;
 
 // Reparte `amount` entre `orders` ([{idpedido, usuario, monto_total}]) proporcional al total; el resto
 // del redondeo va al último, así la suma cierra exacta.
@@ -18,7 +28,7 @@ function split(amount, orders) {
 }
 
 export async function resumenPorUsuario(client, cajaId) {
-  const [movs, pendientes, cuentasPedidos, descuentosCuenta] = await Promise.all([
+  const [movs, pendientes, cuentasPedidos, descuentosPedido, descuentosCuenta] = await Promise.all([
     client.query(`
       SELECT f.idforma_pago, f.nombre AS forma, f.orden, pg.fk_idpedido, pg.fk_idcuenta,
         CASE WHEN i.tipo_movimiento='ingreso' THEN i.monto_pago ELSE -i.monto_pago END AS monto
@@ -30,15 +40,16 @@ export async function resumenPorUsuario(client, cajaId) {
       WHERE c.estado='abierta' AND EXISTS (SELECT 1 FROM pedido p WHERE p.fk_idcuenta=c.idcuenta AND p.estado<>'cancelado')
         AND c.total - cobrado_neto_cuenta(c.idcuenta) > 0`),
     client.query(`
-      SELECT p.idpedido, p.fk_idcuenta, p.monto_total, p.monto_delivery, p.monto_descuento, p.creado_por AS usuario,
-        p.fk_idcuenta IN (SELECT pg.fk_idcuenta FROM caja_item i JOIN pago pg ON pg.idpago=i.fk_idpago WHERE i.fk_idcaja_gral=$1) AS cobrada
+      SELECT p.idpedido, p.fk_idcuenta, p.monto_total, p.monto_delivery, p.creado_por AS usuario
       FROM pedido p WHERE p.estado<>'cancelado' AND p.fk_idcuenta IN (
         SELECT pg.fk_idcuenta FROM caja_item i JOIN pago pg ON pg.idpago=i.fk_idpago WHERE i.fk_idcaja_gral=$1
         UNION SELECT c.idcuenta FROM cuenta c WHERE c.estado='abierta')
       ORDER BY p.idpedido`, [cajaId]),
     client.query(`
-      SELECT c.idcuenta, c.monto_descuento FROM cuenta c WHERE c.monto_descuento > 0 AND c.idcuenta IN (
-        SELECT pg.fk_idcuenta FROM caja_item i JOIN pago pg ON pg.idpago=i.fk_idpago WHERE i.fk_idcaja_gral=$1)`, [cajaId])
+      SELECT p.idpedido, p.fk_idcuenta, p.monto_total, p.monto_descuento, p.creado_por AS usuario
+      FROM pedido p WHERE p.estado<>'cancelado' AND p.fk_idcuenta IN (${cuentasDescuentoSql}) ORDER BY p.idpedido`, [cajaId]),
+    client.query(`
+      SELECT c.idcuenta, c.monto_descuento FROM cuenta c WHERE c.monto_descuento > 0 AND c.idcuenta IN (${cuentasDescuentoSql})`, [cajaId])
   ]);
 
   const byAccount = new Map(), byOrder = new Map();
@@ -74,15 +85,18 @@ export async function resumenPorUsuario(client, cajaId) {
       if (p.idpedido) r.pedidos.add(p.idpedido);
     }
   }
-  for (const o of cuentasPedidos.rows) {
+  const pedidosDescuento = new Map();
+  for (const o of descuentosPedido.rows) {
+    if (!pedidosDescuento.has(o.fk_idcuenta)) pedidosDescuento.set(o.fk_idcuenta, []);
+    pedidosDescuento.get(o.fk_idcuenta).push(o);
     const monto = Number(o.monto_descuento || 0);
-    if (!o.cobrada || !monto) continue;
+    if (!monto) continue;
     const r = row(o.usuario);
     r.descuento += monto;
     r.pedidos_descuento.add(o.idpedido);
   }
   for (const c of descuentosCuenta.rows) {
-    for (const p of split(Number(c.monto_descuento), byAccount.get(c.idcuenta) || [])) {
+    for (const p of split(Number(c.monto_descuento), pedidosDescuento.get(c.idcuenta) || [])) {
       if (!p.monto) continue;
       const r = row(p.usuario);
       r.descuento += p.monto;

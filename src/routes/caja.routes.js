@@ -5,7 +5,7 @@ import { operation, integer, id, fail } from '../services/pedidos.js';
 import { renderCajaTicket } from '../services/caja-ticket.js';
 import { sendPdf, ticketRoute } from '../services/ticket-pdf.js';
 import { auditar } from '../services/auditoria.js';
-import { resumenPorUsuario } from '../services/caja-usuarios.js';
+import { resumenPorUsuario, cuentasDescuentoSql } from '../services/caja-usuarios.js';
 
 const router = Router();
 const validDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value || '') && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
@@ -311,9 +311,9 @@ export async function cajaTicketData(cajaId) {
       FROM pedido p LEFT JOIN mesa m ON m.idmesa=p.fk_idmesa
       WHERE p.estado='cancelado' AND p.fecha_anulado>=$1 AND p.fecha_anulado<=$2 ORDER BY p.fecha_anulado, p.idpedido`, period),
     resumenPorUsuario(pool, cajaId),
-    // Descuentos de las cuentas cobradas en esta caja: los de cada pedido y los de la cuenta entera.
+    // Descuentos de las cuentas de esta caja (cobradas en ella o cortesías sin cobro): de cada pedido y de la cuenta entera.
     pool.query(`
-      WITH cuentas AS (SELECT DISTINCT pg.fk_idcuenta AS id FROM caja_item i JOIN pago pg ON pg.idpago=i.fk_idpago WHERE i.fk_idcaja_gral=$1)
+      WITH cuentas AS (${cuentasDescuentoSql})
       SELECT COALESCE((SELECT sum(p.monto_descuento) FROM pedido p WHERE p.fk_idcuenta IN (SELECT id FROM cuentas) AND p.estado<>'cancelado'),0)
            + COALESCE((SELECT sum(c.monto_descuento) FROM cuenta c WHERE c.idcuenta IN (SELECT id FROM cuentas)),0) AS total,
         (SELECT count(*) FROM pedido p WHERE p.fk_idcuenta IN (SELECT id FROM cuentas) AND p.estado<>'cancelado' AND p.monto_descuento>0)
