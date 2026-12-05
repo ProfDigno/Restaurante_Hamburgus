@@ -353,3 +353,6 @@
 .delivery-info .client-contact-field .zone-change { margin-left: 0; width: 280px; }
 .delivery-info .client-contact-field .client-phone { width: 150px; }
 .delivery-info .zone-change.is-dirty { border-color: #e0a43a; background: #fff8e8; }
+
+/* Listado de pedidos: descuento debajo del total, solo cuando hay. */
+.catalog-table small.order-discount-note { color: #b44e43; font-weight: 600; white-space: nowrap; }
