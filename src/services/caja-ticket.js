@@ -53,6 +53,7 @@ function layout(doc, data, printedAt) {
       const monto = n(fila.formas[forma]) - n(fila.delivery_formas?.[forma]);
       if (monto) detail(forma, money(monto));
     }
+    if (n(fila.descuento)) detail(`Descuentos (${fila.pedidos_descuento})`, `- ${money(fila.descuento)}`);
     space(2);
   }
   if (usuarios.filas.length > 1) {

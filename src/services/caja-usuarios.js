@@ -1,6 +1,8 @@
 // Resumen de la caja abierta por usuario (el que creó el pedido): cobrado en la caja por forma de pago
 // y lo que todavía falta cobrar. Un pago de cuenta (mesa cobrada entera, sin pedido) y el saldo de una
 // cuenta abierta se reparten entre sus pedidos en proporción a su total.
+// Descuentos: los de los pedidos de las cuentas cobradas en esta caja (mismo criterio que el ticket de cierre);
+// el descuento de una cuenta entera se reparte entre sus pedidos como los cobros.
 
 // Reparte `amount` entre `orders` ([{idpedido, usuario, monto_total}]) proporcional al total; el resto
 // del redondeo va al último, así la suma cierra exacta.
@@ -16,7 +18,7 @@ function split(amount, orders) {
 }
 
 export async function resumenPorUsuario(client, cajaId) {
-  const [movs, pendientes, cuentasPedidos] = await Promise.all([
+  const [movs, pendientes, cuentasPedidos, descuentosCuenta] = await Promise.all([
     client.query(`
       SELECT f.idforma_pago, f.nombre AS forma, f.orden, pg.fk_idpedido, pg.fk_idcuenta,
         CASE WHEN i.tipo_movimiento='ingreso' THEN i.monto_pago ELSE -i.monto_pago END AS monto
@@ -28,11 +30,15 @@ export async function resumenPorUsuario(client, cajaId) {
       WHERE c.estado='abierta' AND EXISTS (SELECT 1 FROM pedido p WHERE p.fk_idcuenta=c.idcuenta AND p.estado<>'cancelado')
         AND c.total - cobrado_neto_cuenta(c.idcuenta) > 0`),
     client.query(`
-      SELECT p.idpedido, p.fk_idcuenta, p.monto_total, p.monto_delivery, p.creado_por AS usuario
+      SELECT p.idpedido, p.fk_idcuenta, p.monto_total, p.monto_delivery, p.monto_descuento, p.creado_por AS usuario,
+        p.fk_idcuenta IN (SELECT pg.fk_idcuenta FROM caja_item i JOIN pago pg ON pg.idpago=i.fk_idpago WHERE i.fk_idcaja_gral=$1) AS cobrada
       FROM pedido p WHERE p.estado<>'cancelado' AND p.fk_idcuenta IN (
         SELECT pg.fk_idcuenta FROM caja_item i JOIN pago pg ON pg.idpago=i.fk_idpago WHERE i.fk_idcaja_gral=$1
         UNION SELECT c.idcuenta FROM cuenta c WHERE c.estado='abierta')
-      ORDER BY p.idpedido`, [cajaId])
+      ORDER BY p.idpedido`, [cajaId]),
+    client.query(`
+      SELECT c.idcuenta, c.monto_descuento FROM cuenta c WHERE c.monto_descuento > 0 AND c.idcuenta IN (
+        SELECT pg.fk_idcuenta FROM caja_item i JOIN pago pg ON pg.idpago=i.fk_idpago WHERE i.fk_idcaja_gral=$1)`, [cajaId])
   ]);
 
   const byAccount = new Map(), byOrder = new Map();
@@ -43,7 +49,7 @@ export async function resumenPorUsuario(client, cajaId) {
   }
   const rows = new Map(), formas = new Map();
   const row = login => {
-    if (!rows.has(login)) rows.set(login, { usuario: login, formas: {}, delivery_formas: {}, total_cobrado: 0, delivery: 0, pedidos: new Set(), pendiente: 0, pedidos_pendientes: new Set() });
+    if (!rows.has(login)) rows.set(login, { usuario: login, formas: {}, delivery_formas: {}, total_cobrado: 0, delivery: 0, pedidos: new Set(), pendiente: 0, pedidos_pendientes: new Set(), descuento: 0, pedidos_descuento: new Set() });
     return rows.get(login);
   };
 
@@ -68,6 +74,21 @@ export async function resumenPorUsuario(client, cajaId) {
       if (p.idpedido) r.pedidos.add(p.idpedido);
     }
   }
+  for (const o of cuentasPedidos.rows) {
+    const monto = Number(o.monto_descuento || 0);
+    if (!o.cobrada || !monto) continue;
+    const r = row(o.usuario);
+    r.descuento += monto;
+    r.pedidos_descuento.add(o.idpedido);
+  }
+  for (const c of descuentosCuenta.rows) {
+    for (const p of split(Number(c.monto_descuento), byAccount.get(c.idcuenta) || [])) {
+      if (!p.monto) continue;
+      const r = row(p.usuario);
+      r.descuento += p.monto;
+      r.pedidos_descuento.add(p.idpedido);
+    }
+  }
   for (const a of pendientes.rows) {
     for (const p of split(Number(a.saldo), byAccount.get(a.idcuenta) || [])) {
       if (!p.monto) continue;
@@ -82,13 +103,15 @@ export async function resumenPorUsuario(client, cajaId) {
   const formasOrden = [...formas].sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0])).map(([nombre]) => nombre);
   const filas = [...rows.values()].map(r => ({ usuario: r.usuario, nombre: names.get(r.usuario) || r.usuario, formas: r.formas, total_cobrado: r.total_cobrado,
     delivery_formas: r.delivery_formas, delivery: r.delivery,
-    pedidos: r.pedidos.size, pendiente: r.pendiente, pedidos_pendientes: r.pedidos_pendientes.size }))
+    pedidos: r.pedidos.size, pendiente: r.pendiente, pedidos_pendientes: r.pedidos_pendientes.size,
+    descuento: r.descuento, pedidos_descuento: r.pedidos_descuento.size }))
     .sort((a, b) => b.total_cobrado - a.total_cobrado || b.pendiente - a.pendiente || a.nombre.localeCompare(b.nombre));
-  const totales = { formas: {}, delivery_formas: {}, total_cobrado: 0, delivery: 0, pedidos: 0, pendiente: 0, pedidos_pendientes: 0 };
+  const totales = { formas: {}, delivery_formas: {}, total_cobrado: 0, delivery: 0, pedidos: 0, pendiente: 0, pedidos_pendientes: 0, descuento: 0, pedidos_descuento: 0 };
   for (const f of filas) {
     for (const [k, v] of Object.entries(f.formas)) totales.formas[k] = (totales.formas[k] || 0) + v;
     for (const [k, v] of Object.entries(f.delivery_formas)) totales.delivery_formas[k] = (totales.delivery_formas[k] || 0) + v;
     totales.total_cobrado += f.total_cobrado; totales.delivery += f.delivery; totales.pedidos += f.pedidos; totales.pendiente += f.pendiente; totales.pedidos_pendientes += f.pedidos_pendientes;
+    totales.descuento += f.descuento; totales.pedidos_descuento += f.pedidos_descuento;
   }
   return { formas: formasOrden, filas, totales };
 }
