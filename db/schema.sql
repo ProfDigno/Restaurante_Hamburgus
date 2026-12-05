@@ -535,8 +535,11 @@ CREATE TABLE caja_gral (
   estado estado_caja_gral NOT NULL DEFAULT 'abierta',
   -- Arqueo del cierre (NULL en cajas cerradas antes del conteo por billetes):
   -- diferencia = (billetes + monedas − saldo inicial + egresos en efectivo) + POS − vendido con delivery.
+  -- cierre_delivery_fuera: el delivery lo lleva el entregador → se compara contra lo vendido sin delivery y los pagos
+  -- a delivery no suman a los egresos (cierre_egresos y cierre_vendido ya los excluyen).
   cierre_billetes numeric(14,0), cierre_monedas numeric(14,0), cierre_pos numeric(14,0), cierre_egresos numeric(14,0),
   cierre_vendido numeric(14,0), cierre_delivery numeric(14,0), cierre_diferencia numeric(14,0),
+  cierre_delivery_fuera boolean NOT NULL DEFAULT false,
   CONSTRAINT caja_gral_fechas_validas CHECK (fecha_cierre IS NULL OR fecha_cierre >= fecha_apertura),
   CONSTRAINT caja_gral_cierre_valido CHECK (
     (estado = 'cerrada' AND fecha_cierre IS NOT NULL AND cerrado_por IS NOT NULL) OR

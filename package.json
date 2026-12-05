@@ -52,6 +52,8 @@
     "db:migrate-cierre-arqueo": "node db/migrate-cierre-arqueo.js",
     "db:migrate-pago-delivery-general": "node db/migrate-pago-delivery-general.js",
     "db:migrate-caja-abrir": "node db/migrate-caja-abrir.js",
+    "db:migrate-desactivar-pagos-delivery": "node db/migrate-desactivar-pagos-delivery.js",
+    "db:migrate-cierre-delivery-fuera": "node db/migrate-cierre-delivery-fuera.js",
     "test:pedidos": "node db/test-pedidos-web.js && node db/test-pedidos-http.js",
     "test:form-permissions": "node db/test-form-permissions.js",
     "test:delivery-panel": "node db/test-delivery-panel.js",
@@ -64,8 +66,6 @@
     "test:kpi-vales": "node db/test-kpi-vales.js",
     "test:cargos": "node db/test-cargos.js",
     "test:observacion": "node db/test-observacion.js",
-    "test:pago-delivery": "node db/test-pago-delivery.js",
-    "test:rendicion-delivery": "node db/test-rendicion-delivery.js",
     "test:pago-delivery-general": "node db/test-pago-delivery-general.js"
   },
   "dependencies": {

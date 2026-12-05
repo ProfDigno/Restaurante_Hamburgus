@@ -30,7 +30,6 @@
 .cash-by-user td small { display: block; color: #6b7c74; font-size: 11px; }
 .cash-by-user-empty { margin: 0; color: #6b7c74; font-size: 13px; }
 .cash-by-user-note { color: #6b7c74; font-size: 11px; }
-.cash-delivery-notice { margin-top: 12px; background: #fff6e8; border: 1px solid #f1d29c; color: #6d4c12; }
 
 /* Totales de pedidos de la caja: sin delivery y delivery aparte. */
 .cash-stats-group { display: grid; gap: 10px; }
@@ -72,3 +71,5 @@
 /* Botón para corregir el saldo inicial de la caja abierta y aviso de apertura sin permiso. */
 .cash-edit-opening { margin-left: 6px; padding: 0 6px; min-height: 0; line-height: 1.4; font-size: .9em; vertical-align: middle; }
 .cash-open-denied { text-align: center; }
+/* Cierre: el delivery (lo lleva el entregador) se muestra como información, fuera de la diferencia. */
+.cash-count-summary .cash-info-title { margin-top: 8px; padding-top: 8px; border-top: 1px dashed #dce5df; color: #7a8a84; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }

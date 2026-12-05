@@ -64,14 +64,6 @@ export async function resumenDelivery(inicio, fin, { entregador = null } = {}) {
   };
 }
 
-// Delivery ya cobrado al cliente (pedido pagado) y todavía no pagado al entregador: está en caja pero no es del local.
-export async function deliveryPendienteDeCaja(c = pool) {
-  const { rows: [row] } = await c.query(`SELECT count(*)::int AS pedidos, COALESCE(sum(p.monto_delivery),0) AS total
-    FROM pedido p WHERE p.tipo_entrega='DELIVERY' AND p.estado='pagado' AND p.monto_delivery > 0
-      AND NOT EXISTS (SELECT 1 FROM pago_delivery_pedido pdp WHERE pdp.fk_idpedido=p.idpedido AND pdp.activo)`);
-  return { pedidos: row.pedidos, total: number(row.total) };
-}
-
 export async function pagarDelivery(c, body, user) {
   const sinCaja = body?.sin_caja === true;
   const entregadorId = id(body?.fk_identregador_delivery);

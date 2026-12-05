@@ -88,7 +88,9 @@ function layout(doc, data, printedAt) {
   if (pos.length) pair('TOTAL POS', money(posInformado), { bold: true });
 
   // 5. Arqueo (cajas cerradas con conteo de billetes): plata real contra lo vendido.
-  // Ingresado = billetes + monedas − saldo inicial + egresos en efectivo + POS; diferencia = ingresado − vendido con delivery.
+  // Ingresado = billetes + monedas − saldo inicial + egresos en efectivo + POS; diferencia = ingresado − vendido.
+  // Con cierre_delivery_fuera el delivery lo lleva el entregador: vendido sin delivery y egresos sin pagos a delivery
+  // (ambos se imprimen solo como información). Las cajas cerradas antes comparan contra lo vendido con delivery.
   const arqueo = data.arqueo;
   if (arqueo && caja.cierre_diferencia !== null && caja.cierre_diferencia !== undefined) {
     const contadoCaja = n(caja.cierre_billetes) + n(caja.cierre_monedas);
@@ -100,14 +102,23 @@ function layout(doc, data, printedAt) {
     if (n(caja.cierre_monedas)) detail('Monedas / otros', money(caja.cierre_monedas));
     pair('Billetes y monedas', money(contadoCaja), { bold: true });
     pair('- Saldo inicial', money(caja.monto_inicial));
+    const fuera = caja.cierre_delivery_fuera === true;
     pair('+ Egresos', money(caja.cierre_egresos));
-    for (const e of arqueo.egresos) detail(`${e.etiqueta}${e.cantidad ? ` (${e.cantidad})` : ''}`, money(e.monto));
+    for (const e of arqueo.egresos) if (!fuera || e.origen !== 'delivery') detail(`${e.etiqueta}${e.cantidad ? ` (${e.cantidad})` : ''}`, money(e.monto));
     pair('+ POS', money(caja.cierre_pos));
     for (const m of arqueo.maquinas_pos) if (m.contado !== null) detail(m.nombre, money(m.contado));
     pair('INGRESADO', money(n(caja.cierre_vendido) + diferencia), { bold: true });
-    pair('Vendido sin delivery', money(n(caja.cierre_vendido) - n(caja.cierre_delivery)));
-    pair('+ Delivery', money(caja.cierre_delivery));
-    pair('VENDIDO', money(caja.cierre_vendido), { bold: true });
+    if (fuera) {
+      pair('VENDIDO SIN DELIVERY', money(caja.cierre_vendido), { bold: true });
+      text('Información (no suma en caja)', { size: 7.5, bold: true, gap: 2 });
+      detail('Delivery (lo lleva el entregador)', money(caja.cierre_delivery));
+      const pagosDelivery = arqueo.egresos.filter(e => e.origen === 'delivery').reduce((sum, e) => sum + n(e.monto), 0);
+      if (pagosDelivery) detail('Pagos a delivery en efectivo', money(pagosDelivery));
+    } else {
+      pair('Vendido sin delivery', money(n(caja.cierre_vendido) - n(caja.cierre_delivery)));
+      pair('+ Delivery', money(caja.cierre_delivery));
+      pair('VENDIDO', money(caja.cierre_vendido), { bold: true });
+    }
     rule();
     w.pair('DIFERENCIA', diferencia ? signed(diferencia) : 'Cuadra', { bold: true, size: 12, leftRatio: .55 });
     note(diferencia > 0 ? 'Sobra plata respecto de lo vendido.' : diferencia < 0 ? 'Falta plata respecto de lo vendido.' : 'La plata contada coincide con lo vendido.');

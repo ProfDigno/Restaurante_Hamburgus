@@ -34,7 +34,7 @@ try {
     return data;
   }
   const admin = await call('/api/auth/me');
-  assert.equal(admin.user.permisos.filter(code => code.startsWith('FORM_')).length, 44); // 42 formularios + "Pedidos: anular" + "Caja: abrir"
+  assert.equal(admin.user.permisos.filter(code => code.startsWith('FORM_')).length, 43); // 41 formularios + "Pedidos: anular" + "Caja: abrir"
   assert.deepEqual(admin.menu.map(section => section.label), ['Operación', 'Usuarios', 'RR.HH.', 'Cliente', 'Productos', 'Mesas', 'Caja y finanzas', 'Gasto', 'Compra', 'Factura', 'Configuración del sistema']);
   assert.deepEqual(admin.menu.map(section => section.items.map(item => item.id)), [
     ['mesas', 'solo-mesas', 'historial-mesas', 'pedidos', 'solo-pedido', 'comanda', 'kpi-pedidos', 'kpi-rentabilidad'],
@@ -43,7 +43,7 @@ try {
     ['clientes', 'zonas', 'delivery'],
     ['categorias', 'menu', 'grupos', 'unidades-menu', 'ingredientes', 'insumos', 'unidades-medida', 'conversiones-unidad'],
     ['ubicaciones-mesa', 'mesas-config'],
-    ['caja', 'formas-pago', 'maquinas-pos', 'pagos-delivery', 'pagos-delivery-general'],
+    ['caja', 'formas-pago', 'maquinas-pos', 'pagos-delivery-general'],
     ['gastos', 'kpi-gastos', 'gasto-tipos'],
     ['compras', 'kpi-compras', 'proveedores'],
     ['facturas'],
@@ -211,7 +211,7 @@ try {
   const openBox=(await call('/api/cajas')).abierta;
   const boxDetail=await call(`/api/cajas/${openBox.idcaja_gral}`);
   const arqueo=boxDetail.arqueo;
-  await call(`/api/cajas/${openBox.idcaja_gral}/cerrar`, { method:'POST',body:{billetes:{},monedas:arqueo.vendido+arqueo.saldo_inicial-arqueo.total_egresos,clave:randomUUID()} });
+  await call(`/api/cajas/${openBox.idcaja_gral}/cerrar`, { method:'POST',body:{billetes:{},monedas:arqueo.vendido_caja+arqueo.saldo_inicial-arqueo.egresos_caja,clave:randomUUID()} });
   assert.equal((await pool.query("SELECT count(*)::int AS n FROM auditoria WHERE accion='CAJA_CIERRE_DIFERENCIA'")).rows[0].n,0,'Un cierre sin diferencia no se audita');
   await call('/api/gastos', { method:'POST',body:{fecha_gasto:'2026-10-17',fk_idgasto_tipo:1,fk_idforma_pago:cashForm.idforma_pago,descripcion:'Sin caja',total_gasto:1000,clave:randomUUID()},status:400 });
   await call(`/api/compras/${creditDraft.idcompra}/pagos`,{method:'POST',body:{importe:100,fk_idforma_pago:cashForm.idforma_pago,clave:randomUUID()},status:400});

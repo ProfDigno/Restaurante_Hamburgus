@@ -134,12 +134,12 @@ try {
   const detail = await call(`/api/cajas/${box.idcaja_gral}`);
   // Arqueo: billetes + monedas − saldo inicial + egresos + POS − vendido; faltan 3.000.
   const a = detail.arqueo;
-  const monedas = a.vendido + a.saldo_inicial - a.total_egresos - 3000;
+  const monedas = a.vendido_caja + a.saldo_inicial - a.egresos_caja - 3000;
   await call(`/api/cajas/${box.idcaja_gral}/cerrar`, { method: 'POST', body: { clave: randomUUID(), billetes: {}, monedas } });
   const [cierre] = await rows('CAJA_CIERRE_DIFERENCIA', box.idcaja_gral);
   assert.equal(cierre.despues.diferencia, -3000);
   assert.equal(cierre.despues.monedas, monedas);
-  assert.equal(cierre.antes.vendido, a.vendido);
+  assert.equal(cierre.antes.vendido_sin_delivery, a.vendido_caja);
 
   // --- Consulta: filtros, paginado y Excel
   const all = await call('/api/auditoria?pageSize=25');

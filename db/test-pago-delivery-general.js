@@ -61,7 +61,8 @@ try {
   await call(`/api/pagos-delivery-general?inicio=${today}&fin=2000-01-01`, { status: 400 });
 
   // --- Totales: ventas delivery y solo delivery (el anulado no cuenta); por entregador con el pedido sin delivery
-  const before = await call('/api/pagos-delivery?inicio=' + today + '&fin=' + today);
+  const pagosIndividuales = async () => (await pool.query('SELECT count(*)::int AS n FROM pago_delivery_pedido WHERE activo')).rows[0].n;
+  const before = await pagosIndividuales();
   let data = await call(path);
   assert.deepEqual(data.resumen, { pedidos: 3, ventas: total * 3, delivery: delivery * 3, pedido: (total - delivery) * 3, sin_entregador: 0 });
   const anaRow = data.entregadores.find(e => e.id === ana);
@@ -113,10 +114,8 @@ try {
   await post(`/api/pagos-delivery-general/${l1.idpago_delivery_general}/anular`, { motivo: 'Otra vez' }, { status: 409 });
   await post(`/api/pagos-delivery-general/${l4.idpago_delivery_general}/anular`, { motivo: 'Sin caja' });
 
-  // --- Pagos a delivery actual no cambia (no marca pedidos como pagados)
-  const after = await call('/api/pagos-delivery?inicio=' + today + '&fin=' + today);
-  assert.deepEqual(after.resumen, before.resumen);
-  assert.equal(after.pagos.length, 0);
+  // --- No marca pedidos como pagados al entregador (Pagos a delivery por pedido está desactivado)
+  assert.equal(await pagosIndividuales(), before);
 
   // --- Comprobante
   const ticket = await call(`/api/pagos-delivery-general/${l3.idpago_delivery_general}/ticket.pdf`, { raw: true });

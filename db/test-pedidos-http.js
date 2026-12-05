@@ -288,14 +288,15 @@ try {
  await post(`/api/cajas/${openedBox.idcaja_gral}/cerrar`,{billetes:{},pos:{999999:5}},{status:400});
  const openBoxTicket=await fetch(`${base}/api/cajas/${openedBox.idcaja_gral}/ticket.pdf`,{headers:{Cookie:cookies.admin}});
  ok(openBoxTicket.status===404,'El ticket de cierre no existe mientras la caja sigue abierta');
- // Arqueo exacto: billetes + monedas = vendido + saldo inicial − egresos (sin POS).
+ // Arqueo exacto: billetes + monedas = vendido sin delivery + saldo inicial − egresos sin pagos a delivery (sin POS).
  const arqueoCierre=cashDetail.arqueo;
- const contadoCierre=arqueoCierre.vendido+arqueoCierre.saldo_inicial-arqueoCierre.total_egresos;
+ ok(arqueoCierre.vendido_caja===arqueoCierre.vendido_sin_delivery&&arqueoCierre.egresos_caja===arqueoCierre.total_egresos-arqueoCierre.pagos_delivery,'El cierre compara contra lo vendido sin delivery (el delivery lo lleva el entregador)');
+ const contadoCierre=arqueoCierre.vendido_caja+arqueoCierre.saldo_inicial-arqueoCierre.egresos_caja;
  const billetesCierre={100000:Math.floor(contadoCierre/100000)};
  await post(`/api/cajas/${openedBox.idcaja_gral}/cerrar`,{billetes:billetesCierre,monedas:contadoCierre%100000});
  const closedDetail=await call(`/api/cajas/${openedBox.idcaja_gral}`);
  ok(closedDetail.caja.estado==='cerrada'&&closedDetail.arqueos.every(row=>row.monto_contado!==null&&(row.fk_idforma_pago===cashId||Number(row.diferencia)===0)),'Cierre pide solo efectivo y cierra las demás formas por su monto esperado');
- ok(Number(closedDetail.caja.cierre_diferencia)===0&&Number(closedDetail.caja.cierre_vendido)===arqueoCierre.vendido&&closedDetail.arqueo.billetes.length===(billetesCierre[100000]?1:0),'El arqueo por billetes guarda el conteo y cuadra con lo vendido');
+ ok(Number(closedDetail.caja.cierre_diferencia)===0&&Number(closedDetail.caja.cierre_vendido)===arqueoCierre.vendido_caja&&closedDetail.caja.cierre_delivery_fuera===true&&closedDetail.arqueo.billetes.length===(billetesCierre[100000]?1:0),'El arqueo por billetes guarda el conteo y cuadra con lo vendido');
  const boxTicket=await fetch(`${base}/api/cajas/${openedBox.idcaja_gral}/ticket.pdf`,{headers:{Cookie:cookies.admin}});
  const boxTicketBytes=Buffer.from(await boxTicket.arrayBuffer());
  ok(boxTicket.status===200&&boxTicket.headers.get('content-type')==='application/pdf'&&boxTicketBytes.subarray(0,4).toString()==='%PDF','Ticket de cierre de caja se genera en PDF');

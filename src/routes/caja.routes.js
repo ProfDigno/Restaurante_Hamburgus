@@ -5,7 +5,6 @@ import { operation, integer, id, fail } from '../services/pedidos.js';
 import { renderCajaTicket } from '../services/caja-ticket.js';
 import { sendPdf, ticketRoute } from '../services/ticket-pdf.js';
 import { auditar } from '../services/auditoria.js';
-import { deliveryPendienteDeCaja } from '../services/pagos-delivery.js';
 import { resumenPorUsuario } from '../services/caja-usuarios.js';
 
 const router = Router();
@@ -24,7 +23,7 @@ router.use(requireAuth);
 
 const summarySql = `
   SELECT cg.idcaja_gral, cg.fecha_apertura, cg.fecha_cierre, cg.creado_por, cg.cerrado_por, cg.estado,
-    cg.cierre_billetes, cg.cierre_monedas, cg.cierre_pos, cg.cierre_egresos, cg.cierre_vendido, cg.cierre_delivery, cg.cierre_diferencia,
+    cg.cierre_billetes, cg.cierre_monedas, cg.cierre_pos, cg.cierre_egresos, cg.cierre_vendido, cg.cierre_delivery, cg.cierre_diferencia, cg.cierre_delivery_fuera,
     COALESCE((SELECT sum(a.monto_inicial) FROM caja_arqueo a WHERE a.fk_idcaja_gral=cg.idcaja_gral),0) AS monto_inicial,
     COALESCE((SELECT sum(CASE WHEN i.tipo_movimiento='ingreso' THEN i.monto_pago+i.monto_compra+i.monto_gasto+i.monto_vale ELSE 0 END) FROM caja_item i WHERE i.fk_idcaja_gral=cg.idcaja_gral),0) AS total_ingresos,
     COALESCE((SELECT sum(CASE WHEN i.tipo_movimiento='egreso' THEN i.monto_pago+i.monto_compra+i.monto_gasto+i.monto_vale ELSE 0 END) FROM caja_item i WHERE i.fk_idcaja_gral=cg.idcaja_gral),0) AS total_egresos,
@@ -64,7 +63,9 @@ async function arqueoRows(client, cajaId) {
 }
 
 // Arqueo del cierre: se cuenta la plata real porque casi todo se cobra como efectivo.
-// Diferencia = (billetes + monedas − saldo inicial + egresos en efectivo) + POS − total vendido con delivery.
+// El delivery lo lleva el entregador: no está en caja. Por eso
+// Diferencia = (billetes + monedas − saldo inicial + egresos en efectivo sin pagos a delivery) + POS − vendido sin delivery.
+// El delivery y los pagos a delivery se muestran solo como información.
 // Egresos: lo que salió del cajón (gastos, vales, compras y pagos a delivery), netos de sus reversiones;
 // las devoluciones no van porque el pedido anulado ya no suma en lo vendido.
 export const DENOMINACIONES = [100000, 50000, 20000, 10000, 5000, 2000, 1000];
@@ -82,7 +83,8 @@ export async function datosArqueo(client, cajaId) {
       FROM (SELECT i.tipo_movimiento, i.es_reversion, i.monto_pago+i.monto_compra+i.monto_gasto+i.monto_vale AS monto,
           CASE WHEN i.fk_idcompra_pago IS NOT NULL THEN 'pago_compra'
                WHEN i.fk_idcompra IS NOT NULL THEN 'compra'
-               WHEN i.fk_idgasto IS NOT NULL AND EXISTS (SELECT 1 FROM pago_delivery pd WHERE pd.fk_idgasto=i.fk_idgasto) THEN 'delivery'
+               WHEN i.fk_idgasto IS NOT NULL AND (EXISTS (SELECT 1 FROM pago_delivery pd WHERE pd.fk_idgasto=i.fk_idgasto)
+                 OR EXISTS (SELECT 1 FROM pago_delivery_general pg WHERE pg.fk_idgasto=i.fk_idgasto)) THEN 'delivery'
                WHEN i.fk_idgasto IS NOT NULL THEN 'gasto'
                WHEN i.fk_idvale IS NOT NULL THEN 'vale' END AS origen
         FROM caja_item i WHERE i.fk_idcaja_gral=$1 AND i.fk_idforma_pago=$2) x
@@ -100,11 +102,15 @@ export async function datosArqueo(client, cajaId) {
     return { origen, etiqueta: egresoLabels[origen], cantidad: row?.cantidad || 0, monto: Number(row?.monto || 0) };
   }).filter(row => row.monto || row.cantidad);
   const sinDelivery = Number(caja.total_pedidos_sin_delivery), delivery = Number(caja.total_delivery);
+  const totalEgresos = detalleEgresos.reduce((sum, row) => sum + row.monto, 0);
+  const pagosDelivery = detalleEgresos.filter(row => row.origen === 'delivery').reduce((sum, row) => sum + row.monto, 0);
   return {
     efectivo, saldo_inicial: Number(caja.monto_inicial), denominaciones: DENOMINACIONES,
     billetes: billetes.rows.map(r => ({ denominacion: r.denominacion, cantidad: r.cantidad })),
-    egresos: detalleEgresos, total_egresos: detalleEgresos.reduce((sum, row) => sum + row.monto, 0),
+    egresos: detalleEgresos, total_egresos: totalEgresos,
     vendido_sin_delivery: sinDelivery, delivery, vendido: sinDelivery + delivery,
+    // Lo que entra en la diferencia del cierre (delivery fuera de caja).
+    pagos_delivery: pagosDelivery, egresos_caja: totalEgresos - pagosDelivery, vendido_caja: sinDelivery,
     maquinas_pos: maquinas.rows.map(r => ({ idmaquina_pos: r.idmaquina_pos, nombre: r.nombre, numero: r.numero,
       rendido: Number(r.rendido), contado: r.contado === null ? null : Number(r.contado) }))
   };
@@ -158,7 +164,7 @@ router.get('/', formAccess, route(async (req) => {
   ]);
   const total = count.rows[0].total;
   // Delivery ya cobrado que todavía no se pagó al entregador: está en caja pero no es del local.
-  return { abierta: open.rows[0] || null, puede_abrir: puedeAbrir(req.user), delivery_pendiente: open.rows[0] ? await deliveryPendienteDeCaja() : null,
+  return { abierta: open.rows[0] || null, puede_abrir: puedeAbrir(req.user),
     por_usuario: open.rows[0] ? await resumenPorUsuario(pool, open.rows[0].idcaja_gral) : null, cerradas: closed.rows, total, page, pageSize, totalPages: Math.max(1, Math.ceil(total / pageSize)) };
 }));
 
@@ -216,7 +222,7 @@ router.get('/:id', formAccess, route(async (req) => {
     LEFT JOIN vale v ON v.idvale=i.fk_idvale
     WHERE i.fk_idcaja_gral=$1 ORDER BY i.idcaja_item DESC LIMIT $2 OFFSET $3`, [cajaId, pageSize, (page - 1) * pageSize]);
   return { caja, efectivo: await activeCash(), arqueo: await datosArqueo(pool, cajaId), pendientes: caja.estado === 'abierta' ? await pendingPayments(pool) : [],
-    delivery_pendiente: caja.estado === 'abierta' ? await deliveryPendienteDeCaja() : null, arqueos: arqueos.rows, movimientos: movimientos.rows, total, page, pageSize, totalPages: Math.max(1, Math.ceil(total / pageSize)) };
+    arqueos: arqueos.rows, movimientos: movimientos.rows, total, page, pageSize, totalPages: Math.max(1, Math.ceil(total / pageSize)) };
 }));
 
 router.post('/:id/cerrar', formAccess, route((req) => operation(req, async (client) => {
@@ -245,7 +251,7 @@ router.post('/:id/cerrar', formAccess, route((req) => operation(req, async (clie
   }
   const totalBilletes = billetes.reduce((sum, b) => sum + b.denominacion * b.cantidad, 0);
   const totalPos = pos.reduce((sum, p) => sum + p.monto, 0);
-  const diferencia = totalBilletes + monedas - arqueo.saldo_inicial + arqueo.total_egresos + totalPos - arqueo.vendido;
+  const diferencia = totalBilletes + monedas - arqueo.saldo_inicial + arqueo.egresos_caja + totalPos - arqueo.vendido_caja;
   // Billetes + monedas cierran también el arqueo por forma de pago del efectivo; las demás formas, por su esperado.
   const completos = { [arqueo.efectivo.idforma_pago]: totalBilletes + monedas };
   for (const row of await arqueoRows(client, cajaId)) {
@@ -255,10 +261,11 @@ router.post('/:id/cerrar', formAccess, route((req) => operation(req, async (clie
   await client.query('SELECT cerrar_caja_gral($1,$2::jsonb,$3)', [cajaId, JSON.stringify(completos), req.user.login]);
   for (const b of billetes) if (b.cantidad) await client.query('INSERT INTO caja_cierre_billete(fk_idcaja_gral,denominacion,cantidad) VALUES($1,$2,$3)', [cajaId, b.denominacion, b.cantidad]);
   for (const p of pos) await client.query('INSERT INTO caja_cierre_pos(fk_idcaja_gral,fk_idmaquina_pos,monto) VALUES($1,$2,$3)', [cajaId, p.maquinaId, p.monto]);
-  await client.query(`UPDATE caja_gral SET cierre_billetes=$2, cierre_monedas=$3, cierre_pos=$4, cierre_egresos=$5, cierre_vendido=$6, cierre_delivery=$7, cierre_diferencia=$8
-    WHERE idcaja_gral=$1`, [cajaId, totalBilletes, monedas, totalPos, arqueo.total_egresos, arqueo.vendido, arqueo.delivery, diferencia]);
+  await client.query(`UPDATE caja_gral SET cierre_billetes=$2, cierre_monedas=$3, cierre_pos=$4, cierre_egresos=$5, cierre_vendido=$6, cierre_delivery=$7, cierre_diferencia=$8,
+      cierre_delivery_fuera=true
+    WHERE idcaja_gral=$1`, [cajaId, totalBilletes, monedas, totalPos, arqueo.egresos_caja, arqueo.vendido_caja, arqueo.delivery, diferencia]);
   if (diferencia) await auditar(client, req.user, { accion: 'CAJA_CIERRE_DIFERENCIA', entidad: 'caja', id: cajaId,
-    antes: { vendido: arqueo.vendido, saldo_inicial: arqueo.saldo_inicial, egresos: arqueo.total_egresos },
+    antes: { vendido_sin_delivery: arqueo.vendido_caja, delivery: arqueo.delivery, saldo_inicial: arqueo.saldo_inicial, egresos: arqueo.egresos_caja, pagos_delivery: arqueo.pagos_delivery },
     despues: { billetes: totalBilletes, monedas, pos: totalPos, diferencia } });
   return { idcaja_gral: cajaId, estado: 'cerrada', diferencia };
 })));
@@ -278,7 +285,8 @@ export async function cajaTicketData(cajaId) {
              WHEN i.fk_idpago IS NOT NULL THEN 'cobro'
              WHEN i.fk_idcompra_pago IS NOT NULL THEN 'pago_compra'
              WHEN i.fk_idcompra IS NOT NULL THEN 'compra'
-             WHEN i.fk_idgasto IS NOT NULL AND EXISTS (SELECT 1 FROM pago_delivery pd WHERE pd.fk_idgasto=i.fk_idgasto) THEN 'delivery'
+             WHEN i.fk_idgasto IS NOT NULL AND (EXISTS (SELECT 1 FROM pago_delivery pd WHERE pd.fk_idgasto=i.fk_idgasto)
+                 OR EXISTS (SELECT 1 FROM pago_delivery_general pg WHERE pg.fk_idgasto=i.fk_idgasto)) THEN 'delivery'
              WHEN i.fk_idgasto IS NOT NULL THEN 'gasto'
              WHEN i.fk_idvale IS NOT NULL THEN 'vale' END AS origen,
         count(*)::int AS cantidad, sum(i.monto_pago+i.monto_compra+i.monto_gasto+i.monto_vale) AS monto

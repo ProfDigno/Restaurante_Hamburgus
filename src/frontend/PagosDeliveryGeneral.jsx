@@ -188,7 +188,6 @@ export default function PagosDeliveryGeneral() {
           </tr></tfoot>}
         </table></div>
       </article>
-      <p className="kpi-footnote">Este apartado es independiente de "Pagos a delivery": no marca pedidos como pagados ni cambia la Rendición del turno.</p>
     </>}
 
     {cancel && <div className="modal-backdrop"><div className="modal" role="dialog" aria-modal="true" aria-label="Anular liquidación"><div className="modal-head"><h2>Anular liquidación #{cancel.idpago_delivery_general}</h2><button className="modal-close" disabled={busy} onClick={() => setCancel(null)}>×</button></div>

@@ -77,7 +77,7 @@ try {
   assert.equal((await post('/api/cajas/abrir', { monto_inicial: 100000 })).status, 200);
   const libre = await order();
   const deBeto = await order();
-  assert.equal((await post(`/api/pagos-delivery/pedidos/${deBeto.idpedido}/entregador`, { fk_identregador_delivery: beto })).status, 200);
+  await pool.query('UPDATE pedido SET fk_identregador_delivery=$2 WHERE idpedido=$1', [deBeto.idpedido, beto]);
   let lista = (await request('/api/delivery-app/pedidos', { cookie: anaCookie })).data;
   const ids = lista.pedidos.map(p => p.idpedido);
   ok(ids.includes(libre.idpedido) && !ids.includes(deBeto.idpedido) && !ids.includes(antes.idpedido), 'Ve los sin asignar de la caja abierta, no los de otro ni los anteriores');
@@ -103,8 +103,7 @@ try {
   const caja = (await request('/api/cajas')).data.abierta;
   const movimientos = (await pool.query('SELECT count(*)::int AS n FROM pago WHERE fk_idpedido=$1 OR fk_idcuenta=$2', [libre.idpedido, libre.fk_idcuenta])).rows[0].n;
   ok(caja && movimientos === 0, 'Indicar la forma no registra cobro');
-  const rendicion = (await request(`/api/pagos-delivery/rendicion/${ana}`)).data;
-  ok(rendicion.pedidos.find(x => x.idpedido === libre.idpedido)?.fk_idforma_pago_entrega === card, 'La rendición recibe la forma indicada');
+  ok((await pool.query('SELECT fk_idforma_pago_entrega FROM pedido WHERE idpedido=$1', [libre.idpedido])).rows[0].fk_idforma_pago_entrega === card, 'El pedido guarda la forma indicada');
   // Con un cobro registrado (el cajero lo cargó en efectivo), cambiar la forma corrige el cobro real.
   assert.equal((await post(`/api/pedidos/${deBeto.idpedido}/pago-anticipado`, { fk_idforma_pago: cash, importe: 1000 })).status, 200);
   ok((await request('/api/delivery-app/pedidos', { cookie: betoCookie })).data.pedidos.find(x => x.idpedido === deBeto.idpedido)?.puede_indicar_forma, 'Con cobro registrado igual puede cambiar la forma');
@@ -142,22 +141,8 @@ try {
   const eliPos = await tomar(eliCookie, card);
   t = await totales(eliCookie);
   ok(t.efectivo === 0 && t.pos_total === 75000 && t.neto === -15000, 'Todo por POS: neto negativo (la caja le paga el delivery)');
-  // Rendir dos pedidos: el turno sigue igual, pasan de "falta rendir" a "ya rendido" con los cobros reales.
-  const pedidosRendir = [
-    { idpedido: enEfectivo.idpedido, pagos: [{ fk_idforma_pago: cash, importe: 75000 }] },
-    { idpedido: conPos.idpedido, pagos: [{ fk_idforma_pago: card, importe: 75000 }] }];
-  // Con cobros por POS es obligatorio indicar la máquina y el monto de su resumen; la diferencia se guarda.
-  const sinMaquina = await post('/api/pagos-delivery/rendir', { fk_identregador_delivery: dani, pedidos: pedidosRendir });
-  ok(sinMaquina.status === 400 && /máquina POS/.test(sinMaquina.data.error), 'Sin máquina POS no se puede rendir un cobro con POS');
-  const maquina = (await pool.query("INSERT INTO maquina_pos(nombre,numero) VALUES('POS Prueba','P-1') RETURNING idmaquina_pos AS id")).rows[0].id;
-  const rendir = await post('/api/pagos-delivery/rendir', { fk_identregador_delivery: dani, fk_idmaquina_pos: maquina, pos_informado: 70000, pedidos: pedidosRendir });
-  assert.equal(rendir.status, 200, JSON.stringify(rendir.data));
-  ok(rendir.data.rendicion.pos_sistema === 75000 && rendir.data.rendicion.pos_informado === 70000 && rendir.data.rendicion.maquina_pos === 'POS Prueba',
-    'La rendición guarda la máquina, lo del sistema y lo del resumen (con diferencia)');
   t = await totales(daniCookie);
-  ok(t.efectivo === 150000 && t.pos_total === 75000 && t.delivery === 45000 && t.neto === 105000, 'Después de rendir, el turno mantiene sus totales');
-  ok(t.rendido.pedidos === 2 && t.rendido.neto === 45000 && t.pendiente.pedidos === 1 && t.pendiente.neto === 60000, 'Separa lo ya rendido de lo que falta rendir');
-  ok(rendir.data.rendicion.neto === t.rendido.neto, 'El neto rendido coincide con la Rendición');
+  ok(t.rendido.pedidos === 0 && t.pendiente.pedidos === 3, 'Sin rendiciones, todo queda como pendiente');
   assert.ok(sinForma && eliPos);
 
   // --- Cambiar el PIN cierra la sesión
